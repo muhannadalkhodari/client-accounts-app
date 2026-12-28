@@ -1,7 +1,7 @@
 name: Build office release
 on:
   push:
-    branches: [office/currency-note-build]
+    branches: [office/payment-first-build]
 permissions:
   contents: write
 jobs:
@@ -14,6 +14,27 @@ jobs:
           node-version: 22
       - run: npm ci
       - run: npm test && node tests/pdf.js
+      - name: Check transaction form defaults and field order
+        run: |
+          node --input-type=module <<'JS'
+          import {createServer} from 'vite'
+          import React from 'react'
+          import {renderToStaticMarkup} from 'react-dom/server'
+          import assert from 'node:assert/strict'
+          const server=await createServer({configFile:false,server:{middlewareMode:true},esbuild:{jsx:'automatic'},oxc:{jsx:{runtime:'automatic'}}})
+          try {
+            const {default:Sheet}=await server.ssrLoadModule('/src/components/TransactionSheet.jsx')
+            for (const type of [null,'receipt','payment']) {
+              const html=renderToStaticMarkup(React.createElement(Sheet,{initial:type?{type,amount:1}:null,currency:'USD'}))
+              const buttons=[...html.matchAll(/<button([^>]*)>(دفع|قبض)<\/button>/g)]
+              assert.deepEqual(buttons.map(b=>b[2]),['دفع','قبض'])
+              assert.match(buttons[type==='receipt'?1:0][1],/bg-ledger-accent/)
+              assert.match(html,/المبلغ.*التاريخ.*وصف.*سعر صرف.*حفظ/s)
+              assert.equal(html.lastIndexOf('<input'),html.indexOf('<input',html.indexOf('سعر صرف')))
+            }
+            console.log('PASS: new payment, existing receipts and payments, rate last')
+          } finally { await server.close() }
+          JS
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -23,7 +44,8 @@ jobs:
         run: |
           node --input-type=module <<'JS'
           import fs from 'node:fs'
-          const app=fs.readFileSync('docs/assets/index-Abik1Ffx.js','utf8')
+          const entry=fs.readFileSync('docs/index.html','utf8').match(/assets\/index-[\w-]+\.js/)[0]
+          const app=fs.readFileSync('docs/'+entry,'utf8')
           const pos=app.indexOf('client-accounts-a3628.firebaseapp.com')
           const config=app.slice(app.lastIndexOf('{',pos),app.indexOf('}',pos))
           const vars=['apiKey','authDomain','projectId','storageBucket','messagingSenderId','appId']
@@ -39,5 +61,5 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -f -A docs
           git commit -m 'Build production Pages files for office ledger'
-          git push origin HEAD:refs/heads/office/currency-note-pages
+          git push origin HEAD:refs/heads/office/payment-first-pages
           echo "PAGES_COMMIT=$(git rev-parse HEAD)"

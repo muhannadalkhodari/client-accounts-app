@@ -3,8 +3,8 @@ import { useState } from 'react'
 import SegmentedTabs from './SegmentedTabs.jsx'
 
 const TYPE_OPTIONS = [
-  { value: 'receipt', label: 'قبض' },
   { value: 'payment', label: 'دفع' },
+  { value: 'receipt', label: 'قبض' },
 ]
 
 export default function TransactionSheet({
@@ -16,7 +16,7 @@ export default function TransactionSheet({
   onClose,
 }) {
   const isEdit = Boolean(initial)
-  const [type, setType] = useState(initial?.type ?? 'receipt')
+  const [type, setType] = useState(initial?.type ?? 'payment')
   const [amount, setAmount] = useState(initial?.minor ? initial.minor[currency] / 100 : initial?.amount ?? '')
   const [rate, setRate] = useState(initial?.rate ?? '')
   const [date, setDate] = useState(initial?.date ?? maxDate)
@@ -80,12 +80,6 @@ export default function TransactionSheet({
             />
           </div>
 
-          <label className="text-sm">سعر صرف الدولار بالليرة السورية (اختياري)
-            <input dir="ltr" inputMode="decimal" type="number" step="any" min="0"
-              value={rate} onChange={e => setRate(e.target.value)}
-              className="numerals mt-1 w-full rounded-xl border border-ledger-border bg-ledger-surface-raised px-4 py-2.5" />
-          </label>
-          <small className="text-ledger-muted">ملاحظة داخلية فقط، لا تؤثر على الرصيد ولا تظهر في كشف الحساب.</small>
           <div>
             <label className="mb-1.5 block text-sm text-ledger-muted">التاريخ</label>
             <input
@@ -108,6 +102,13 @@ export default function TransactionSheet({
               className="w-full rounded-xl border border-ledger-border bg-ledger-surface-raised px-4 py-2.5 text-sm text-ledger-text focus:outline-none focus:ring-1 focus:ring-ledger-accent"
             />
           </div>
+
+          <label className="text-sm">سعر صرف الدولار بالليرة السورية (اختياري)
+            <input dir="ltr" inputMode="decimal" type="number" step="any" min="0"
+              value={rate} onChange={e => setRate(e.target.value)}
+              className="numerals mt-1 w-full rounded-xl border border-ledger-border bg-ledger-surface-raised px-4 py-2.5" />
+          </label>
+          <small className="text-ledger-muted">ملاحظة داخلية فقط، لا تؤثر على الرصيد ولا تظهر في كشف الحساب.</small>
 
           {error && <p className="text-sm text-ledger-payment">{error}</p>}
 
