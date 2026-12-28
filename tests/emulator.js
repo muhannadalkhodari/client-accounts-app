@@ -1,3 +1,4 @@
+import { settlement } from '../src/utils/calculations.js'
 import assert from 'node:assert/strict'
 import { connectFirestoreEmulator, doc, getDoc, setDoc } from 'firebase/firestore'
 import { db } from '../src/lib/firebase.js'
@@ -16,7 +17,7 @@ const response = await fetch('http://127.0.0.1:8080/v1/projects/demo-office/data
   body:JSON.stringify({fields:{enabled:{booleanValue:true}}})
 })
 assert.ok(response.ok, await response.text())
-const data = {name:'One',phone:'123',countryCode:'+963',commissionPercent:0,notes:''}
+const data = {name:'One',phone:'123',countryCode:'+963',commissionPercent:10,notes:''}
 const a = await createClient(data)
 const b = await createClient({...data,name:'Two'})
 await addTransaction(a.id,{amount:1,currency:'USD',rate:'10000',date:'2026-01-01',description:'',type:'receipt'})
@@ -32,9 +33,17 @@ assert.equal((await getDoc(doc(db,'clients',a.id))).data().transactions[0].rate,
 await mutate(a.id,'trash')
 await mutate(a.id,'restore')
 assert.equal((await getDoc(index)).data().clients[a.id].deletedAt,null)
-await mutate(b.id,'close')
+await addTransaction(b.id,{type:'receipt',amount:120,date:'2026-01-01',description:''})
+await addTransaction(b.id,{type:'payment',amount:100,date:'2026-01-01',description:''})
+await addTransaction(b.id,{type:'withdrawal',amount:5,date:'2026-01-01',description:'private'})
+const before = (await getDoc(doc(db,'clients',b.id))).data()
+await mutate(b.id,'close',{date:'2026-01-02',confirmed:true,key:settlement(before).key})
 await assert.rejects(setDoc(doc(db,'clients',b.id), {name:'invalid'}, {merge:true}), {code:'permission-denied'})
+const finalIndex = (await getDoc(index)).data().clients[b.id]
+assert.equal(finalIndex.finalProfit,1000)
+assert.equal(finalIndex.balances.USD,0)
 await mutate(b.id,'reopen')
+assert.equal((await getDoc(doc(db,'clients',b.id))).data().transactions.filter(t=>t.settlementId).length,2)
 await assert.rejects(setDoc(doc(db,'allowedUsers',email),{enabled:false}),{code:'permission-denied'})
 console.log('PASS: Firestore access, nested index, rate and restore')
 process.exit(0)

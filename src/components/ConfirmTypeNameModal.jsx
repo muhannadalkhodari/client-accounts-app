@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { DeleteLabel } from './TrashControls.jsx'
 
 export default function ConfirmTypeNameModal({ expectedName, title, warning, onConfirm, onClose }) {
   const [value, setValue] = useState('')
@@ -44,7 +45,7 @@ export default function ConfirmTypeNameModal({ expectedName, title, warning, onC
             onClick={handleConfirm}
             className="flex-1 rounded-xl bg-ledger-payment py-2.5 text-sm font-medium text-white disabled:opacity-40"
           >
-            نقل إلى السلة
+            <DeleteLabel />
           </button>
         </div>
       </div>

@@ -1,7 +1,7 @@
 name: Build office release
 on:
   push:
-    branches: [office/payment-first-build]
+    branches: [office/profit-settlement-build]
 permissions:
   contents: write
 jobs:
@@ -33,6 +33,22 @@ jobs:
               assert.equal(html.lastIndexOf('<input'),html.indexOf('<input',html.indexOf('سعر صرف')))
             }
             console.log('PASS: new payment, existing receipts and payments, rate last')
+            const {OfficeProfit,SettlementDialog}=await server.ssrLoadModule('/src/components/OfficeProfit.jsx')
+            const {TrashButton,DeleteLabel}=await server.ssrLoadModule('/src/components/TrashControls.jsx')
+            const {summary}=await server.ssrLoadModule('/src/utils/calculations.js')
+            const client={currency:'USD',name:'Test',status:'current',commissionPercent:10,transactions:[
+              {type:'receipt',amount:120,date:'2026-01-01'},
+              {type:'payment',amount:100,date:'2026-01-01'},
+            ]}
+            const totals=summary(client).USD
+            const render=(component,props)=>renderToStaticMarkup(React.createElement(component,props))
+            assert.match(render(OfficeProfit,{client,totals}),/سحب دفعة أرباح/)
+            assert.match(render(OfficeProfit,{client:{...client,status:'former'},totals}),/أرباح المكتب النهائية/)
+            assert.match(render(SettlementDialog,{client}),/المبلغ المستحق للعميل/)
+            assert.match(render(Sheet,{withdrawal:true,totals,currency:'USD'}),/المتبقي بعد الحفظ/)
+            assert.match(render(TrashButton,{active:false}),/سلة المحذوفات/)
+            assert.match(render(DeleteLabel),/حذف/)
+            console.log('PASS: profit cards, settlement preview, withdrawal and trash controls')
           } finally { await server.close() }
           JS
       - uses: actions/setup-java@v5
@@ -61,5 +77,5 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -f -A docs
           git commit -m 'Build production Pages files for office ledger'
-          git push origin HEAD:refs/heads/office/payment-first-pages
+          git push origin HEAD:refs/heads/office/profit-settlement-pages
           echo "PAGES_COMMIT=$(git rev-parse HEAD)"

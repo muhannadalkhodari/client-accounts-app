@@ -1,6 +1,8 @@
-import { validDate } from '../utils/calculations.js'
+import { formatCurrency } from '../utils/format.js'
+import { validDate, minorUnits } from '../utils/calculations.js'
 import { useState } from 'react'
 import SegmentedTabs from './SegmentedTabs.jsx'
+import { DeleteLabel } from './TrashControls.jsx'
 
 const TYPE_OPTIONS = [
   { value: 'payment', label: 'دفع' },
@@ -8,7 +10,7 @@ const TYPE_OPTIONS = [
 ]
 
 export default function TransactionSheet({
-  initial, currency,
+  initial, currency, withdrawal = false, totals,
   minDate,
   maxDate,
   onSave,
@@ -16,13 +18,21 @@ export default function TransactionSheet({
   onClose,
 }) {
   const isEdit = Boolean(initial)
-  const [type, setType] = useState(initial?.type ?? 'payment')
+  const [type, setType] = useState(initial?.type ?? (withdrawal ? 'withdrawal' : 'payment'))
   const [amount, setAmount] = useState(initial?.minor ? initial.minor[currency] / 100 : initial?.amount ?? '')
   const [rate, setRate] = useState(initial?.rate ?? '')
   const [date, setDate] = useState(initial?.date ?? maxDate)
   const [description, setDescription] = useState(initial?.description ?? '')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+
+  const money = n => formatCurrency(n/100,currency)
+  const previous = withdrawal ? initial?.minor?.[currency] ?? 0 : 0
+  let units = 0
+  try { units = minorUnits(amount) } catch { /* checked on submit */ }
+  const available = withdrawal ? Math.max(0, totals.balance + previous) : 0
+  const after = withdrawal ? totals.remaining + previous - units : 0
+  const advance = withdrawal && after < 0 && units > previous
 
   async function handleSave() {
     setError('')
@@ -35,9 +45,13 @@ export default function TransactionSheet({
       setError('لا يمكن أن يكون التاريخ في المستقبل')
       return
     }
+    if (!units) return setError('أدخل مبلغاً موجباً بمنزلتين عشريتين على الأكثر')
+    if (withdrawal && units > previous && units > available) return setError('المبلغ أكبر من رصيد الخزينة المتاح')
+    if (advance && !window.confirm('ستصبح الأرباح المسحوبة مقدماً ' + money(-after) + '. هل تؤكد السحب؟')) return
     setBusy(true)
     try {
-      await onSave({ type, amount, rate, currency, date, description: description.trim() })
+      const saved = await onSave({ type, advanceConfirmed:advance, amount, rate, currency, date, description: description.trim() })
+      if (saved === false) setBusy(false)
     } catch (err) {
       setError(err.message)
       setBusy(false)
@@ -47,7 +61,7 @@ export default function TransactionSheet({
   async function handleDelete() {
     setBusy(true)
     try {
-      await onDelete()
+      if (await onDelete() === false) setBusy(false)
     } catch (err) {
       setError(err.message)
       setBusy(false)
@@ -62,11 +76,20 @@ export default function TransactionSheet({
       >
         <div className="mx-auto mb-4 h-1 w-10 rounded-full bg-ledger-border" />
         <h2 className="mb-4 text-base font-semibold text-ledger-text">
-          {isEdit ? 'تعديل معاملة' : 'إضافة معاملة'}
+          {withdrawal ? (isEdit ? 'تعديل دفعة أرباح' : 'سحب دفعة أرباح') : (isEdit ? 'تعديل معاملة' : 'إضافة معاملة')}
         </h2>
 
         <div className="flex flex-col gap-4">
-          <SegmentedTabs options={TYPE_OPTIONS} value={type} onChange={setType} />
+          {withdrawal ? <div className="grid gap-2 rounded-xl bg-ledger-accent/10 p-3 text-sm">
+            <p>إجمالي الأرباح · <bdi>{money(totals.profit)}</bdi></p>
+            <p>صافي المسحوب · <bdi>{money(totals.withdrawn)}</bdi></p>
+            <p>المتبقي حالياً · <bdi>{money(totals.remaining)}</bdi></p>
+            <p>المتاح من الخزينة · <bdi>{money(available)}</bdi></p>
+            <strong className={after < 0 ? 'text-ledger-payment' : 'text-ledger-accent'}>
+              المتبقي بعد الحفظ · <bdi>{money(after)}</bdi>
+            </strong>
+            {advance && <span>يتضمن السحب دفعة مقدّمة من الأرباح.</span>}
+          </div> : <SegmentedTabs options={TYPE_OPTIONS} value={type} onChange={setType} />}
 
           <div>
             <label className="mb-1.5 block text-sm text-ledger-muted">المبلغ ({currency})</label>
@@ -94,7 +117,7 @@ export default function TransactionSheet({
           </div>
 
           <div>
-            <label className="mb-1.5 block text-sm text-ledger-muted">وصف (اختياري)</label>
+            <label className="mb-1.5 block text-sm text-ledger-muted">{withdrawal ? 'ملاحظة داخلية (اختياري)' : 'وصف (اختياري)'}</label>
             <input
               type="text"
               value={description}
@@ -126,9 +149,10 @@ export default function TransactionSheet({
               type="button"
               disabled={busy}
               onClick={handleDelete}
+              aria-label="حذف المعاملة"
               className="rounded-xl border border-ledger-payment/40 py-3 text-sm font-medium text-ledger-payment disabled:opacity-60"
             >
-              نقل المعاملة إلى السلة
+              <DeleteLabel />
             </button>
           )}
         </div>

@@ -34,16 +34,53 @@ export function amounts(t, currency) {
   return { [currency]: safe(value) }
 }
 
+export const profitRow = t => ['withdrawal', 'profitReturn'].includes(t.type)
+export const incoming = t => ['receipt', 'profitReturn', 'clientDeposit'].includes(t.type)
+export const movementNames = {
+  receipt:'قبض', payment:'دفع', withdrawal:'دفعة أرباح', profitReturn:'إعادة أرباح',
+  clientDeposit:'قبض من العميل', clientRefund:'رد للعميل',
+}
+
+export function validPercent(n) {
+  return Number.isFinite(n) && n > 0 && n <= 100 && /^\d+(?:\.\d{1,4})?$/.test(String(n))
+}
+
 export function summary(client) {
   const { currency } = client
-  let receipt = 0, payment = 0
+  let receipt = 0, payment = 0, withdrawn = 0, eligible = 0
   for (const t of active(client)) {
     const value = amounts(t, currency)[currency]
-    if (t.type === 'receipt') receipt = safe(receipt + value)
-    else if (t.type === 'payment') payment = safe(payment + value)
+    if (incoming(t)) receipt = safe(receipt + value)
+    else payment = safe(payment + value)
+    if (t.type === 'payment') eligible = safe(eligible + value)
+    if (profitRow(t)) withdrawn = safe(withdrawn + (incoming(t) ? -value : value))
   }
-  const profit = divide(BigInt(payment) * decimal(client.commissionPercent || 0, 4), 1000000n)
-  return { [currency]: { receipt, payment, profit, balance: receipt - payment } }
+  const profit = divide(BigInt(eligible) * decimal(client.commissionPercent || 0, 4), 1000000n)
+  const balance = receipt - payment
+  return { [currency]: { receipt, payment, profit, balance, eligible, withdrawn, remaining:profit-withdrawn } }
+}
+
+// Only public fields reach the statement renderer.
+export function statementRows(rows) {
+  return rows.filter(t => !t.deletedAt).map(t => ({
+    type: incoming(t) ? 'receipt' : 'payment', date:t.date, minor:t.minor, amount:t.amount,
+    description:t.settlementId ? 'تسوية تلقائية' : profitRow(t) ? 'دفعة أرباح' : t.description,
+  }))
+}
+
+export function settlement(client) {
+  const s = summary(client)[client.currency]
+  const net = safe(s.balance - s.remaining)
+  const lines = []
+  function line(type, value) {
+    if (value) lines.push({type, value:safe(Math.abs(value))})
+  }
+  if (net < 0) line('clientDeposit', net)
+  line(s.remaining > 0 ? 'withdrawal' : 'profitReturn', s.remaining)
+  if (net > 0) line('clientRefund', net)
+  const minDate = [...active(client).map(t => t.date), ...(client.closures || []).map(c => c.date)].sort().at(-1)
+  const key = JSON.stringify([client.currency,client.commissionPercent,s,minDate,client.closures?.length ?? 0])
+  return { ...s, net, lines, minDate, key }
 }
 
 export function balances(client) {
