@@ -1,7 +1,7 @@
 import { amounts, summary } from './calculations.js'
 import { formatAmount } from './format.js'
 
-const FONT_URL = `${import.meta.env.BASE_URL}fonts/Amiri-Regular.ttf`
+const FONT_URL = `${import.meta.env?.BASE_URL ?? '/'}fonts/Amiri-Regular.ttf`
 let cachedFontBytes = null
 
 async function loadFontBytes() {

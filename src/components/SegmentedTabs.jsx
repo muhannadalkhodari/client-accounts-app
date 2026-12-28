@@ -1,6 +1,6 @@
 export default function SegmentedTabs({ options, value, onChange }) {
   return (
-    <div className="grid grid-cols-3 gap-1 rounded-xl border border-ledger-border bg-ledger-surface p-1">
+    <div style={{gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))`}} className="grid gap-1 rounded-xl border border-ledger-border bg-ledger-surface p-1">
       {options.map((opt) => (
         <button
           key={opt.value}
