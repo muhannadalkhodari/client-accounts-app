@@ -25,30 +25,42 @@ export function OfficeProfit({ client, totals:s, onWithdraw, onEdit }) {
         <span className="text-ledger-payment">إجمالي الدفع <bdi>{money(s.payment)}</bdi></span>
       </div>
     </section>}
-    <section className="rounded-2xl border border-ledger-accent/50 bg-ledger-accent/10 p-4">
-      <div className="flex items-center justify-between gap-2">
-        <h2 className="font-semibold">{closed ? 'أرباح المكتب النهائية' : 'أرباح المكتب'}</h2>
-        {valid && <bdi className="numerals rounded-xl bg-ledger-accent px-3 py-1 text-lg font-bold text-ledger-bg">{client.commissionPercent}%</bdi>}
+    <section className="min-w-0 rounded-2xl border border-ledger-border bg-ledger-surface px-4 py-2">
+      <div className="flex flex-wrap items-center justify-between gap-x-2">
+        <h2 className="flex flex-wrap items-center gap-2 text-sm font-medium">
+          {closed ? 'أرباح المكتب النهائية' : 'أرباح المكتب'}
+          {valid && <bdi className="numerals font-bold text-ledger-accent">{client.commissionPercent}%</bdi>}
+        </h2>
+        {!closed && valid && <button type="button" disabled={s.balance <= 0} onClick={onWithdraw}
+          aria-label="سحب دفعة أرباح" title="سحب دفعة أرباح"
+          className="inline-flex min-h-10 items-center gap-1.5 rounded-lg px-2 text-sm font-medium text-ledger-text hover:bg-ledger-surface-raised disabled:opacity-40">
+          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M12 15V3m-5 5 5-5 5 5M4 13v6a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6" />
+          </svg>
+          سحب
+        </button>}
       </div>
       {!valid ? <div className="mt-3 text-sm">لم تُحدّد نسبة أرباح صالحة لهذا الملف.
         {!closed && <button className="block py-2 font-semibold underline" onClick={onEdit}>تحديد نسبة الأرباح</button>}
-      </div> : <>
-        <strong className={'numerals mt-2 block text-2xl ' + (!closed && s.remaining < 0 ? 'text-ledger-payment' : '')}>
-          <bdi>{money(closed ? s.profit : s.remaining)}</bdi>
-        </strong>
-        <p className="mb-3 text-xs text-ledger-muted">{closed ? (last ? 'تمت التسوية بالكامل' : 'ملف مغلق سابقاً') :
-          s.remaining < 0 ? 'أرباح مسحوبة مقدماً' : 'الأرباح المتبقية'}</p>
-        <Figures rows={closed ? [
+      </div> : closed ? <>
+        <strong className="numerals mt-2 block text-2xl"><bdi>{money(s.profit)}</bdi></strong>
+        <p className="mb-3 text-xs text-ledger-muted">{last ? 'تمت التسوية بالكامل' : 'ملف مغلق سابقاً'}</p>
+        <Figures rows={[
           ['المدفوعات الخاضعة للعمولة',money(s.eligible)],
           ...(last ? [['صافي المسحوب قبل التسوية',money(last.withdrawn)],
             [last.remaining < 0 ? 'أرباح أعيدت عند التسوية' : 'أرباح عند التسوية',money(Math.abs(last.remaining))],
             ['تاريخ الإغلاق',last.date]] : []),
-        ] : [['إجمالي الأرباح',money(s.profit)],['صافي الأرباح المسحوبة',money(s.withdrawn)]]} />
-        {!closed && <>
-          <button type="button" disabled={s.balance <= 0} onClick={onWithdraw}
-            className="mt-4 w-full rounded-xl bg-ledger-accent py-3 text-sm font-bold text-ledger-bg disabled:opacity-50">سحب دفعة أرباح</button>
-          {s.balance <= 0 && <p className="mt-2 text-xs">يتطلب السحب رصيداً موجباً في الخزينة.</p>}
-        </>}
+        ]} />
+      </> : <>
+        <div className="flex flex-wrap items-baseline justify-between gap-x-2 pb-1 text-sm">
+          <span className="text-ledger-muted">{s.remaining < 0 ? 'مسحوب مقدماً' : s.withdrawn ? 'المتبقي' : 'إجمالي الأرباح'}</span>
+          <bdi className={'numerals text-base font-semibold ' + (s.remaining < 0 ? 'text-ledger-payment' : '')}>{money(s.remaining)}</bdi>
+        </div>
+        {s.withdrawn !== 0 && <div className="flex flex-wrap justify-between gap-x-3 gap-y-1 border-t border-ledger-border pt-2 text-xs text-ledger-muted">
+          <span>الإجمالي <bdi className="numerals">{money(s.profit)}</bdi></span>
+          <span>المسحوب <bdi className="numerals">{money(s.withdrawn)}</bdi></span>
+        </div>}
+        {s.balance <= 0 && <p className="text-xs text-ledger-muted">يتطلب السحب رصيداً موجباً في الخزينة.</p>}
       </>}
     </section>
   </div>

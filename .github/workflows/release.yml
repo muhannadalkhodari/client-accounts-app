@@ -1,7 +1,7 @@
 name: Build office release
 on:
   push:
-    branches: [office/profit-settlement-build]
+    branches: [office/compact-profit-build]
 permissions:
   contents: write
 jobs:
@@ -42,7 +42,13 @@ jobs:
             ]}
             const totals=summary(client).USD
             const render=(component,props)=>renderToStaticMarkup(React.createElement(component,props))
-            assert.match(render(OfficeProfit,{client,totals}),/سحب دفعة أرباح/)
+            const compact=render(OfficeProfit,{client,totals})
+            assert.match(compact,/aria-label="سحب دفعة أرباح"/)
+            assert.doesNotMatch(compact,/bg-ledger-accent|المسحوب|المتبقي/)
+            assert.match(compact,/10%/)
+            assert.match(render(OfficeProfit,{client,totals:{...totals,withdrawn:300,remaining:700}}),/المتبقي.*الإجمالي.*المسحوب/s)
+            assert.match(render(OfficeProfit,{client,totals:{...totals,balance:0,withdrawn:1300,remaining:-300}}),/disabled.*مسحوب مقدماً/s)
+            assert.doesNotMatch(render(OfficeProfit,{client:{...client,status:'former'},totals}),/سحب دفعة أرباح/)
             assert.match(render(OfficeProfit,{client:{...client,status:'former'},totals}),/أرباح المكتب النهائية/)
             assert.match(render(SettlementDialog,{client}),/المبلغ المستحق للعميل/)
             assert.match(render(Sheet,{withdrawal:true,totals,currency:'USD'}),/المتبقي بعد الحفظ/)
@@ -77,5 +83,5 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -f -A docs
           git commit -m 'Build production Pages files for office ledger'
-          git push origin HEAD:refs/heads/office/profit-settlement-pages
+          git push origin HEAD:refs/heads/office/compact-profit-pages
           echo "PAGES_COMMIT=$(git rev-parse HEAD)"
