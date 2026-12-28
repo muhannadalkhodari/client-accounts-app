@@ -27,7 +27,12 @@ export function save(tx, id, client) {
     { mergeFields: [new FieldPath('clients', id)] })
 }
 
-export function createClient(data) {
+function requireNetwork() {
+  if (globalThis.navigator?.onLine === false) throw Error('يلزم الاتصال بالإنترنت لحفظ التغييرات')
+}
+
+export async function createClient(data) {
+  requireNetwork()
   const id = crypto.randomUUID()
   const now = Date.now()
   return runTransaction(db, async tx => {
@@ -38,7 +43,8 @@ export function createClient(data) {
   })
 }
 
-export function mutate(id, action, data) {
+export async function mutate(id, action, data) {
+  requireNetwork()
   return runTransaction(db, async tx => {
     const snap = await tx.get(ref(id))
     if (!snap.exists()) throw Error('الملف غير موجود')

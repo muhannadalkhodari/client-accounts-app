@@ -21,10 +21,16 @@ export function observe(next) {
   let clear = () => {}
   const stop = onAuthStateChanged(auth, user => {
     clear()
-    next({user:null})
-    if (!user || user.isAnonymous || !user.emailVerified || !user.email) return
+    if (!user || user.isAnonymous || !user.emailVerified || !user.email) {
+      next({user:null})
+      return
+    }
+    next(null)
     const storage = key(user.uid)
-    const expired = () => Date.now() - Number(localStorage.getItem(storage) || 0) >= week
+    const expired = () => {
+      const idle = Date.now() - Number(localStorage.getItem(storage))
+      return !Number.isFinite(idle) || idle < 0 || idle >= week
+    }
     const recent = Date.now() - Date.parse(user.metadata.lastSignInTime) < 60000
     if (expired() && !recent) {
       next({error:'انتهت الجلسة. سجّل الدخول مجدداً.'})
@@ -45,7 +51,10 @@ export function observe(next) {
     const events = ['pointerdown','keydown','touchstart','focus']
     events.forEach(event => window.addEventListener(event,touch))
     const cancel = onSnapshot(doc(db,'allowedUsers',user.email), {includeMetadataChanges:true}, snap => {
-      if (snap.metadata.fromCache) return
+      if (snap.metadata.fromCache) {
+        if (!approved) next({error:'يلزم الاتصال للتحقق من الحساب'})
+        return
+      }
       if (!snap.exists() || snap.data().enabled !== true) {
         approved = false
         next({error:'هذا الحساب غير مصرح له.'})

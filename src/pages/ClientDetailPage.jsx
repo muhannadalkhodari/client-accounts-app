@@ -45,6 +45,11 @@ export default function ClientDetailPage() {
     if (value.status !== 'current') setSheetMode(null)
   }, e => setError(e.message)), [id])
   useEffect(() => watchRate(setRate, e => setActionError(e.message)), [])
+  useEffect(() => {
+    setSheetMode(null)
+    setShowDeleteModal(false)
+    setError('')
+  }, [id])
   const transactions = useMemo(() => active(client || {}), [client])
   const sortedTransactions = [...transactions].sort((a,b) => b.date.localeCompare(a.date))
   const maxDate = getMaxAllowedDate()
@@ -123,14 +128,14 @@ export default function ClientDetailPage() {
       </div>
     )
   }
-  if (!client) {
+  if (!client || client.id !== id) {
     return <div className="min-h-screen bg-ledger-bg" />
   }
 
   const editMinDate = getMinAllowedDate(transactions, sheetMode)
   const open = client.status === 'current'
   const totals = summary(client)
-  const phone = (client.countryCode + client.phone.replace(/^0+/, '')).replace(/\D/g,'')
+  const phone = ((client.countryCode ?? '') + (client.phone ?? '').replace(/^0+/, '')).replace(/\D/g,'')
   return (
     <div className="min-h-screen bg-ledger-bg px-4 py-8 pb-28">
       <div className="mb-5 flex items-center gap-3">
