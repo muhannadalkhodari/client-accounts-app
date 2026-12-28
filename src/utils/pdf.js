@@ -19,10 +19,9 @@ const HEADER_HEIGHT = 26
 // أعمدة الجدول من اليمين إلى اليسار (كما تُقرأ الوثيقة عربياً)
 const COLUMNS = [
   { key: 'date', label: 'التاريخ', width: 90 },
-  { key: 'description', label: 'البيان', width: 148 },
-  { key: 'rate', label: 'الصرف', width: 77 },
-  { key: 'USD', label: 'دولار', width: 100 },
-  { key: 'SYP', label: 'ليرة سورية', width: 100 },
+  { key: 'description', label: 'البيان', width: 225 },
+  { key: 'receipt', label: 'قبض', width: 100 },
+  { key: 'payment', label: 'دفع', width: 100 },
 ]
 
 function columnBounds() {
@@ -119,7 +118,7 @@ export async function generateClientPdf(transactions, currency) {
       color: GRAY_FILL,
     })
     cols.forEach((col) => {
-      drawRightText(col.label, col.xRight - 6, yTop + HEADER_HEIGHT / 2 + 4, 11, BLACK)
+      drawRightText(['receipt','payment'].includes(col.key) ? col.label + ' ' + (currency === 'USD' ? 'بالدولار' : 'بالليرة') : col.label, col.xRight - 6, yTop + HEADER_HEIGHT / 2 + 4, 11, BLACK)
     })
     yTop += HEADER_HEIGHT
     page.drawLine({
@@ -150,18 +149,13 @@ export async function generateClientPdf(transactions, currency) {
 
     {
       const descCol = cols.find((c) => c.key === 'description')
-      const shapedDesc = shapeForDrawing((t.type === 'receipt' ? 'قبض ' : 'دفع ') + (t.description || '').replace(/[\r\n]/g, ' '))
+      const shapedDesc = shapeForDrawing((t.description || '').replace(/[\r\n]/g, ' '))
       const fitted = truncateToWidth(shapedDesc, font, 10, descCol.width - 12)
       const width = font.widthOfTextAtSize(fitted, 10)
       page.drawText(fitted, { x: descCol.xRight - 6 - width, y: toPdfY(baseline), size: 10, font, color: BLACK })
     }
 
-    number('rate', t.rate || '-', baseline, BLACK)
-    const values = amounts(t,currency)
-    for (const key of ['USD','SYP']) {
-      const prefix = t.type === 'receipt' ? '+' : '-'
-      number(key, values[key] == null ? '-' : prefix + formatAmount(values[key]/100), baseline, t.type === 'receipt' ? GREEN : RED)
-    }
+    number(t.type, formatAmount(amounts(t,currency)[currency]/100), baseline, t.type === 'receipt' ? GREEN : RED)
     yTop += ROW_HEIGHT
     page.drawLine({
       start: { x: PAGE.margin, y: toPdfY(yTop) },
@@ -171,16 +165,11 @@ export async function generateClientPdf(transactions, currency) {
     })
   }
 
-  ensureSpace(ROW_HEIGHT * 2 + 6)
+  ensureSpace(ROW_HEIGHT + 6)
+  const baseline = yTop + ROW_HEIGHT / 2 + 4
+  drawRightText('الإجمالي', cols[1].xRight-6, baseline, 11, BLACK)
   for (const type of ['receipt','payment']) {
-    const baseline = yTop + ROW_HEIGHT / 2 + 4
-    drawRightText(type === 'receipt' ? 'إجمالي القبض' : 'إجمالي الدفع', cols[1].xRight-6, baseline, 11, BLACK)
-    for (const key of ['USD','SYP']) {
-      const value = totals[key]
-      const partial = transactions.some(t => t.type === type && amounts(t,currency)[key] == null)
-      number(key, partial ? '-' : formatAmount(value[type]/100), baseline, type === 'receipt' ? GREEN : RED)
-    }
-    yTop += ROW_HEIGHT
+    number(type, formatAmount(totals[currency][type]/100), baseline, type === 'receipt' ? GREEN : RED)
   }
   const bytes = await pdfDoc.save()
   return new Blob([bytes], { type: 'application/pdf' })

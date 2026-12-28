@@ -1,7 +1,7 @@
 name: Build office release
 on:
   push:
-    branches: [office/build-release-1228]
+    branches: [office/currency-note-build]
 permissions:
   contents: write
 jobs:
@@ -14,16 +14,21 @@ jobs:
           node-version: 22
       - run: npm ci
       - run: npm test && node tests/pdf.js
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npx --yes firebase-tools@15 emulators:exec --project demo-office --only firestore "node tests/emulator.js"
       - name: Reuse the current public Firebase web configuration
         run: |
           node --input-type=module <<'JS'
           import fs from 'node:fs'
-          const app=fs.readFileSync('docs/assets/index-DGj2YN1O.js','utf8')
+          const app=fs.readFileSync('docs/assets/index-Abik1Ffx.js','utf8')
           const pos=app.indexOf('client-accounts-a3628.firebaseapp.com')
           const config=app.slice(app.lastIndexOf('{',pos),app.indexOf('}',pos))
           const vars=['apiKey','authDomain','projectId','storageBucket','messagingSenderId','appId']
           fs.writeFileSync('.env.local',vars.map(k=>{
-            const v=config.split(k+':')[1].split(String.fromCharCode(96))[1]
+            const v=config.split('VITE_FIREBASE_'+k.replace(/[A-Z]/g,c=>'_'+c).toUpperCase()+':')[1].split(String.fromCharCode(96))[1]
             if(!/^[a-zA-Z0-9._:-]+$/.test(v)) throw Error(k)
             return 'VITE_FIREBASE_'+k.replace(/[A-Z]/g,c=>'_'+c).toUpperCase()+'='+v
           }).join('\n'))
@@ -34,5 +39,5 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -f -A docs
           git commit -m 'Build production Pages files for office ledger'
-          git push origin HEAD:refs/heads/office/pages-ready-1228
+          git push origin HEAD:refs/heads/office/currency-note-pages
           echo "PAGES_COMMIT=$(git rev-parse HEAD)"

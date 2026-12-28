@@ -3,13 +3,10 @@ import { db } from '../lib/firebase.js'
 import { indexEntry, change } from './ledger.js'
 
 const index = doc(db, 'settings', 'clientsIndex')
-const rates = doc(db, 'settings', 'exchange')
 const ref = id => doc(db, 'clients', id)
 
 export const watchIndex = (next, error) =>
   onSnapshot(index, snap => next(snap.data()?.clients ?? {}), error)
-export const watchRate = (next, error) =>
-  onSnapshot(rates, snap => next(snap.data()?.rate ?? ''), error)
 
 function read(snap) {
   if (!snap.exists() || snap.data().deletedAt) throw Error('هذا الملف غير متاح')
@@ -36,7 +33,7 @@ export async function createClient(data) {
   const id = crypto.randomUUID()
   const now = Date.now()
   return runTransaction(db, async tx => {
-    const client = change({ currency: 'USD', createdAt: now, lastUpdate: now,
+    const client = change({ currency: data.currency === 'SYP' ? 'SYP' : 'USD', createdAt: now, lastUpdate: now,
       status: 'current', transactions: [] }, 'profile', data)
     save(tx, id, client)
     return { id }
@@ -49,8 +46,6 @@ export async function mutate(id, action, data) {
     const snap = await tx.get(ref(id))
     if (!snap.exists()) throw Error('الملف غير موجود')
     save(tx, id, change(snap.data(), action, data))
-    if (action === 'add' || action === 'edit')
-      tx.set(rates, { rate: String(data.rate) })
   })
 }
 

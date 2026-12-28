@@ -11,7 +11,7 @@ globalThis.fetch = async path => {
 const rows = Array.from({length:45}, (_,i) => ({
   type: i%2 ? 'payment' : 'receipt', date: '2026-01-01',
   description: 'دفعة تجريبية رقم ' + i,
-  rate: '10000', minor: {USD:1234, SYP:12340000},
+  get rate() { throw Error('Private rate accessed by export') }, minor: {USD:1234, SYP:12340000},
 }))
 rows.push({type:'receipt',date:'2025-01-01',description:'دفعة سابقة',amount:3})
 const blob = await generateClientPdf(rows,'USD')

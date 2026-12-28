@@ -1,5 +1,4 @@
-import { convert, validDate } from '../utils/calculations.js'
-import { formatCurrency } from '../utils/format.js'
+import { validDate } from '../utils/calculations.js'
 import { useState } from 'react'
 import SegmentedTabs from './SegmentedTabs.jsx'
 
@@ -9,7 +8,7 @@ const TYPE_OPTIONS = [
 ]
 
 export default function TransactionSheet({
-  initial, defaultRate, legacyCurrency,
+  initial, currency,
   minDate,
   maxDate,
   onSave,
@@ -18,12 +17,8 @@ export default function TransactionSheet({
 }) {
   const isEdit = Boolean(initial)
   const [type, setType] = useState(initial?.type ?? 'receipt')
-  const [currency, setCurrency] = useState(initial?.currency ?? legacyCurrency)
   const [amount, setAmount] = useState(initial?.minor ? initial.minor[currency] / 100 : initial?.amount ?? '')
-  const [rate, setRate] = useState(initial ? initial.rate ?? '' : defaultRate)
-  const other = currency === 'USD' ? 'SYP' : 'USD'
-  let preview, problem
-  try { preview = convert(amount, currency, rate) } catch (e) { problem = e.message }
+  const [rate, setRate] = useState(initial?.rate ?? '')
   const [date, setDate] = useState(initial?.date ?? maxDate)
   const [description, setDescription] = useState(initial?.description ?? '')
   const [error, setError] = useState('')
@@ -31,7 +26,6 @@ export default function TransactionSheet({
 
   async function handleSave() {
     setError('')
-    if (!preview) return setError(problem)
     if (!validDate(date, [])) return setError('اختر تاريخاً صحيحاً لا يتجاوز اليوم')
     if (minDate && date < minDate) {
       setError(`لا يمكن أن يكون التاريخ أقدم من ${minDate}`)
@@ -74,8 +68,6 @@ export default function TransactionSheet({
         <div className="flex flex-col gap-4">
           <SegmentedTabs options={TYPE_OPTIONS} value={type} onChange={setType} />
 
-          <SegmentedTabs options={[{value:'USD',label:'دولار'},{value:'SYP',label:'ليرة سورية'}]}
-            value={currency} onChange={v => { if (v !== currency) { setCurrency(v); setAmount('') } }} />
           <div>
             <label className="mb-1.5 block text-sm text-ledger-muted">المبلغ ({currency})</label>
             <input
@@ -88,14 +80,12 @@ export default function TransactionSheet({
             />
           </div>
 
-          <label className="text-sm">سعر الدولار بالليرة السورية
-            <input dir="ltr" inputMode="decimal" type="number" step="0.000001" min="0"
+          <label className="text-sm">سعر صرف الدولار بالليرة السورية (اختياري)
+            <input dir="ltr" inputMode="decimal" type="number" step="any" min="0"
               value={rate} onChange={e => setRate(e.target.value)}
               className="numerals mt-1 w-full rounded-xl border border-ledger-border bg-ledger-surface-raised px-4 py-2.5" />
           </label>
-          {!initial && defaultRate && <small>اقتُرح آخر سعر مسجّل. تحقق منه قبل الحفظ.</small>}
-          {initial && !initial.rate && <small>أدخل سعر يوم العملية التاريخي لإكمال بياناتها.</small>}
-          <strong className="text-ledger-accent">المقابل {preview ? formatCurrency(preview[other] / 100, other) : '—'}</strong>
+          <small className="text-ledger-muted">ملاحظة داخلية فقط، لا تؤثر على الرصيد ولا تظهر في كشف الحساب.</small>
           <div>
             <label className="mb-1.5 block text-sm text-ledger-muted">التاريخ</label>
             <input

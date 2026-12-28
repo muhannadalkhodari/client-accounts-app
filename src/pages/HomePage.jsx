@@ -62,8 +62,6 @@ export default function HomePage() {
           </p>
         )}
 
-        {clients.some(c => !c.deletedAt && (c.incomplete || (!c.balances && c.balance))) &&
-          <p className="mb-2 text-sm">بعض الحركات القديمة بلا سعر صرف. تشمل المجاميع القيم المسجلة فقط.</p>}
         {clientsMap && <TreasurySummary totals={treasuryTotals} />}
 
         <div className="mt-5">

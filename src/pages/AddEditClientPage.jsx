@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
+import SegmentedTabs from '../components/SegmentedTabs.jsx'
 import PhoneInput from '../components/PhoneInput.jsx'
 import { getClient, createClient, updateClient } from '../services/clientService.js'
 
@@ -18,6 +19,7 @@ export default function AddEditClientPage() {
   const [countryCode, setCountryCode] = useState('+963')
   const [phone, setPhone] = useState('')
 
+  const [currency, setCurrency] = useState('USD')
   const [commissionPercent, setCommissionPercent] = useState(0)
   const [notes, setNotes] = useState('')
 
@@ -26,6 +28,7 @@ export default function AddEditClientPage() {
     getClient(id)
       .then((client) => {
         if (client.status !== 'current') return navigate('/clients/' + id, { replace: true })
+        setCurrency(client.currency)
         setName(client.name)
         setCountryCode(client.countryCode ?? '+963')
         setPhone(client.phone ?? '')
@@ -52,6 +55,7 @@ export default function AddEditClientPage() {
 
     const payload = {
       name: name.trim(),
+      currency,
       countryCode,
       phone: phone.trim(),
 
@@ -119,6 +123,12 @@ export default function AddEditClientPage() {
 
 
 
+        <div>
+          <p className="mb-1.5 text-sm text-ledger-muted">عملة الحساب</p>
+          {isEdit ? <p>{currency === 'USD' ? 'دولار أمريكي' : 'ليرة سورية'}</p> :
+            <SegmentedTabs options={[{value:'USD',label:'دولار أمريكي'},{value:'SYP',label:'ليرة سورية'}]}
+              value={currency} onChange={setCurrency} />}
+        </div>
         <div>
           <label className="mb-1.5 block text-sm text-ledger-muted">نسبة عمولة المكتب (%)</label>
           <input

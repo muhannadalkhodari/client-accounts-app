@@ -4,7 +4,7 @@ import TransactionRow from '../components/TransactionRow.jsx'
 import TransactionSheet from '../components/TransactionSheet.jsx'
 import ConfirmTypeNameModal from '../components/ConfirmTypeNameModal.jsx'
 import {
-  watchClient, watchRate, mutate,
+  watchClient, mutate,
   deleteClient,
   closeClientFile,
   reopenClientFile,
@@ -35,7 +35,6 @@ export default function ClientDetailPage() {
   const [sharing, setSharing] = useState(false)
   const [statusBusy, setStatusBusy] = useState(false)
 
-  const [rate, setRate] = useState(null)
   const [params, setParams] = useSearchParams()
   const trash = params.has('trash')
   const [file, setFile] = useState(null)
@@ -44,7 +43,6 @@ export default function ClientDetailPage() {
     setFile(null)
     if (value.status !== 'current') setSheetMode(null)
   }, e => setError(e.message)), [id])
-  useEffect(() => watchRate(setRate, e => setActionError(e.message)), [])
   useEffect(() => {
     setSheetMode(null)
     setShowDeleteModal(false)
@@ -173,7 +171,6 @@ export default function ClientDetailPage() {
             <span className="text-ledger-payment">دفع {formatCurrency(s.payment/100,c)}</span>
           </div>
           <p className="border-t border-ledger-border pt-2 text-sm text-ledger-accent">ربح المكتب ({client.commissionPercent ?? 0}%) · {formatCurrency(s.profit/100,c)}</p>
-          {!!s.missing && <p className="text-xs">مجموع جزئي. عدد الحركات بلا مقابل مسجّل {s.missing}</p>}
         </section>)}
       </div>
       {client.notes && (
@@ -224,7 +221,7 @@ export default function ClientDetailPage() {
             onClick={open ? () => openEditSheet(t) : undefined} />)}
         </>}
       </div>
-      {open && !trash && rate !== null && (
+      {open && !trash && (
         <button
           type="button"
           onClick={openAddSheet}
@@ -244,7 +241,7 @@ export default function ClientDetailPage() {
       </button>
 
       {sheetMode && (
-        <TransactionSheet defaultRate={rate} legacyCurrency={client.currency}
+        <TransactionSheet currency={client.currency}
           initial={sheetMode === 'add' ? null : sheetMode}
           minDate={editMinDate}
           maxDate={maxDate}

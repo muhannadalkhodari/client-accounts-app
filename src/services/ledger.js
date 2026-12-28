@@ -1,12 +1,11 @@
-import { active, convert, summary, validDate } from '../utils/calculations.js'
+import { active, minorUnits, summary, validDate } from '../utils/calculations.js'
 
 export function indexEntry(client) {
   const { name, phone, currency, status, lastUpdate, deletedAt = null } = client
-  const { USD, SYP } = summary(client)
+  const { balance } = summary(client)[currency]
   return {
     name, phone, currency, status, lastUpdate, deletedAt,
-    balances: { USD: USD.balance, SYP: SYP.balance },
-    incomplete: Boolean(USD.missing || SYP.missing),
+    balances: { [currency]: balance },
     trashCount: client.transactions.filter(t => t.deletedAt).length,
   }
 }
@@ -19,7 +18,7 @@ export function change(client, action, data = {}, now = Date.now()) {
   if (action === 'trash') return { ...client, deletedAt: now }
   if (action === 'close') {
     if (Object.values(summary(client)).some(s => s.balance !== 0))
-      throw Error('يجب تصفير الرصيد في العملتين قبل الإغلاق')
+      throw Error('يجب تصفير رصيد العميل قبل الإغلاق')
     return { ...client, status: 'former' }
   }
   if (action === 'profile') {
@@ -39,11 +38,16 @@ export function change(client, action, data = {}, now = Date.now()) {
   } else {
     if (old?.deletedAt || !['edit','add'].includes(action) || (action === 'add' && old))
       throw Error('تغيرت المعاملة، أعد فتح الملف')
-    const { id, type, date, currency, amount, description, rate } = data
+    const { id, type, date, amount, description, rate } = data
     if (!['receipt','payment'].includes(type) || !validDate(date, active(client), old))
       throw Error('تحقق من نوع المعاملة وتاريخها')
-    const minor = convert(amount, currency, rate)
-    const row = { id, type, date, currency, minor, rate: String(rate), description, createdAt: old?.createdAt ?? now }
+    const currency = client.currency
+    const minor = { [currency]: minorUnits(amount) }
+    const note = String(rate ?? '').trim()
+    if (note && (!Number.isFinite(Number(note)) || Number(note) <= 0))
+      throw Error('أدخل سعر صرف موجباً أو اترك الحقل فارغاً')
+    const row = { id, type, date, currency, minor, description, createdAt: old?.createdAt ?? now }
+    if (note) row.rate = note
     if (old) transactions[pos] = row
     else transactions.push(row)
   }

@@ -11,7 +11,7 @@ export default function TransactionRow({ transaction, legacyCurrency, onClick })
     >
       <div className="min-w-0">
         <p className="numerals text-xs text-ledger-muted"><bdi>{transaction.date}</bdi> · {isReceipt ? 'قبض' : 'دفع'}</p>
-        <span className="text-xs">{transaction.rate ? 'سعر الدولار ' + transaction.rate : 'السعر غير مسجّل'}</span>
+        {transaction.rate && <span className="text-xs text-ledger-muted">سعر الصرف · {transaction.rate}</span>}
         {transaction.description && (
           <p className="mt-0.5 truncate text-sm text-ledger-text">{transaction.description}</p>
         )}
