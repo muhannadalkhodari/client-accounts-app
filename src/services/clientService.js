@@ -50,6 +50,6 @@ export async function mutate(id, action, data) {
 }
 
 export const updateClient = (id, data) => mutate(id, 'profile', data)
-export const closeClientFile = (id, data) => mutate(id, 'close', data)
+export const closeClientFile = id => mutate(id, 'close')
 export const reopenClientFile = id => mutate(id, 'reopen')
 export const deleteClient = id => mutate(id, 'trash')

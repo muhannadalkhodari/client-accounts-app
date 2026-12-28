@@ -1,4 +1,4 @@
-import { amounts, summary, statementRows } from './calculations.js'
+import { amounts, summary } from './calculations.js'
 import { formatAmount } from './format.js'
 
 const FONT_URL = `${import.meta.env?.BASE_URL ?? '/'}fonts/Amiri-Regular.ttf`
@@ -57,8 +57,7 @@ function truncateToWidth(visualText, font, size, maxWidth) {
 // نص عربي حقيقي قابل للتحديد والبحث (وليس صورة)، بحجم ملف صغير جداً
 // بفضل تضمين حروف الخط المُستخدمة فعلياً فقط (font subsetting).
 // المكتبات الثلاث تُحمَّل فقط عند الحاجة الفعلية (زر المشاركة) حتى لا تُبطئ تحميل التطبيق العادي.
-export async function generateClientPdf(rows, currency) {
-  const transactions = statementRows(rows)
+export async function generateClientPdf(transactions, currency) {
   const [{ PDFDocument, rgb }, { default: fontkit }, { render: shapeArabic }, fontBytes] = await Promise.all([
     import('pdf-lib'),
     import('@pdf-lib/fontkit'),

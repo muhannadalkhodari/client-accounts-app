@@ -1,7 +1,7 @@
 name: Build office release
 on:
   push:
-    branches: [office/compact-profit-build]
+    branches: [office/restore-ledger-build]
 permissions:
   contents: write
 jobs:
@@ -32,29 +32,10 @@ jobs:
               assert.match(html,/المبلغ.*التاريخ.*وصف.*سعر صرف.*حفظ/s)
               assert.equal(html.lastIndexOf('<input'),html.indexOf('<input',html.indexOf('سعر صرف')))
             }
-            console.log('PASS: new payment, existing receipts and payments, rate last')
-            const {OfficeProfit,SettlementDialog}=await server.ssrLoadModule('/src/components/OfficeProfit.jsx')
             const {TrashButton,DeleteLabel}=await server.ssrLoadModule('/src/components/TrashControls.jsx')
-            const {summary}=await server.ssrLoadModule('/src/utils/calculations.js')
-            const client={currency:'USD',name:'Test',status:'current',commissionPercent:10,transactions:[
-              {type:'receipt',amount:120,date:'2026-01-01'},
-              {type:'payment',amount:100,date:'2026-01-01'},
-            ]}
-            const totals=summary(client).USD
-            const render=(component,props)=>renderToStaticMarkup(React.createElement(component,props))
-            const compact=render(OfficeProfit,{client,totals})
-            assert.match(compact,/aria-label="سحب دفعة أرباح"/)
-            assert.doesNotMatch(compact,/bg-ledger-accent|المسحوب|المتبقي/)
-            assert.match(compact,/10%/)
-            assert.match(render(OfficeProfit,{client,totals:{...totals,withdrawn:300,remaining:700}}),/المتبقي.*الإجمالي.*المسحوب/s)
-            assert.match(render(OfficeProfit,{client,totals:{...totals,balance:0,withdrawn:1300,remaining:-300}}),/disabled.*مسحوب مقدماً/s)
-            assert.doesNotMatch(render(OfficeProfit,{client:{...client,status:'former'},totals}),/سحب دفعة أرباح/)
-            assert.match(render(OfficeProfit,{client:{...client,status:'former'},totals}),/أرباح المكتب النهائية/)
-            assert.match(render(SettlementDialog,{client}),/المبلغ المستحق للعميل/)
-            assert.match(render(Sheet,{withdrawal:true,totals,currency:'USD'}),/المتبقي بعد الحفظ/)
-            assert.match(render(TrashButton,{active:false}),/سلة المحذوفات/)
-            assert.match(render(DeleteLabel),/حذف/)
-            console.log('PASS: profit cards, settlement preview, withdrawal and trash controls')
+            assert.match(renderToStaticMarkup(React.createElement(TrashButton,{active:false})),/سلة المحذوفات/)
+            assert.match(renderToStaticMarkup(React.createElement(DeleteLabel)),/حذف/)
+            console.log('PASS: new payment, existing receipts and payments, rate last')
           } finally { await server.close() }
           JS
       - uses: actions/setup-java@v5
@@ -83,5 +64,5 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -f -A docs
           git commit -m 'Build production Pages files for office ledger'
-          git push origin HEAD:refs/heads/office/compact-profit-pages
+          git push origin HEAD:refs/heads/office/restore-ledger-pages
           echo "PAGES_COMMIT=$(git rev-parse HEAD)"

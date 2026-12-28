@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { validPercent, summary } from '../utils/calculations.js'
 import SegmentedTabs from '../components/SegmentedTabs.jsx'
 import PhoneInput from '../components/PhoneInput.jsx'
 import { getClient, createClient, updateClient } from '../services/clientService.js'
@@ -21,8 +20,7 @@ export default function AddEditClientPage() {
   const [phone, setPhone] = useState('')
 
   const [currency, setCurrency] = useState('USD')
-  const [original,setOriginal] = useState(null)
-  const [commissionPercent, setCommissionPercent] = useState('')
+  const [commissionPercent, setCommissionPercent] = useState(0)
   const [notes, setNotes] = useState('')
 
   useEffect(() => {
@@ -35,8 +33,7 @@ export default function AddEditClientPage() {
         setCountryCode(client.countryCode ?? '+963')
         setPhone(client.phone ?? '')
 
-        setOriginal(client)
-        setCommissionPercent(client.commissionPercent || '')
+        setCommissionPercent(client.commissionPercent ?? 0)
         setNotes(client.notes ?? '')
       })
       .catch((err) => setError(err.message))
@@ -56,12 +53,6 @@ export default function AddEditClientPage() {
       return
     }
 
-    const percent = Number(commissionPercent)
-    if (!validPercent(percent)) return setError('أدخل نسبة أكبر من صفر وحتى 100%')
-    if (original && percent !== original.commissionPercent) {
-      const next = summary({...original,commissionPercent:percent})[currency]
-      if (next.remaining < 0 && !window.confirm('تتجاوز المسحوبات الأرباح بعد تغيير النسبة بمقدار ' + (-next.remaining/100) + ' ' + currency + '. هل تريد المتابعة؟')) return
-    }
     const payload = {
       name: name.trim(),
       currency,
@@ -139,17 +130,16 @@ export default function AddEditClientPage() {
               value={currency} onChange={setCurrency} />}
         </div>
         <div>
-          <label className="mb-1.5 block text-sm text-ledger-muted">نسبة أرباح المكتب (%)</label>
+          <label className="mb-1.5 block text-sm text-ledger-muted">نسبة عمولة المكتب (%)</label>
           <input
             type="number"
-            required min="0.0001"
+            min="0"
             max="100"
-            step="0.0001"
+            step="0.1"
             value={commissionPercent}
             onChange={(e) => setCommissionPercent(e.target.value)}
             className="numerals w-full rounded-xl border border-ledger-border bg-ledger-surface px-4 py-2.5 text-sm text-ledger-text focus:outline-none focus:ring-1 focus:ring-ledger-accent"
           />
-          {isEdit && <p className="mt-1 text-xs text-ledger-muted">تغيير النسبة يعيد حساب الأرباح على جميع المدفوعات السابقة مع إبقاء الدفعات المسحوبة كما هي.</p>}
         </div>
 
         <div>
