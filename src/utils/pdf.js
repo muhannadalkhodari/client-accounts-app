@@ -1,3 +1,4 @@
+import { amounts, summary } from './calculations.js'
 import { formatAmount } from './format.js'
 
 const FONT_URL = `${import.meta.env.BASE_URL}fonts/Amiri-Regular.ttf`
@@ -18,9 +19,10 @@ const HEADER_HEIGHT = 26
 // أعمدة الجدول من اليمين إلى اليسار (كما تُقرأ الوثيقة عربياً)
 const COLUMNS = [
   { key: 'date', label: 'التاريخ', width: 90 },
-  { key: 'description', label: 'البيان', width: 225 },
-  { key: 'receipt', label: 'قبض', width: 100 },
-  { key: 'payment', label: 'دفع', width: 100 },
+  { key: 'description', label: 'البيان', width: 148 },
+  { key: 'rate', label: 'الصرف', width: 77 },
+  { key: 'USD', label: 'دولار', width: 100 },
+  { key: 'SYP', label: 'ليرة سورية', width: 100 },
 ]
 
 function columnBounds() {
@@ -56,7 +58,7 @@ function truncateToWidth(visualText, font, size, maxWidth) {
 // نص عربي حقيقي قابل للتحديد والبحث (وليس صورة)، بحجم ملف صغير جداً
 // بفضل تضمين حروف الخط المُستخدمة فعلياً فقط (font subsetting).
 // المكتبات الثلاث تُحمَّل فقط عند الحاجة الفعلية (زر المشاركة) حتى لا تُبطئ تحميل التطبيق العادي.
-export async function generateClientPdf(transactions) {
+export async function generateClientPdf(transactions, currency) {
   const [{ PDFDocument, rgb }, { default: fontkit }, { render: shapeArabic }, fontBytes] = await Promise.all([
     import('pdf-lib'),
     import('@pdf-lib/fontkit'),
@@ -86,8 +88,13 @@ export async function generateClientPdf(transactions) {
   }
 
   const cols = columnBounds()
-  const totalReceipts = transactions.filter((t) => t.type === 'receipt').reduce((s, t) => s + t.amount, 0)
-  const totalPayments = transactions.filter((t) => t.type === 'payment').reduce((s, t) => s + t.amount, 0)
+  const totals = summary({transactions, currency})
+  function number(key, value, baseline, color) {
+    const col = cols.find(c => c.key === key)
+    const size = Math.min(11, (col.width - 12) / font.widthOfTextAtSize(value,1))
+    const x = col.xRight - 6 - font.widthOfTextAtSize(value,size)
+    page.drawText(value, { x, y: toPdfY(baseline), size, font, color })
+  }
   const sorted = [...transactions].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))
 
   let page = pdfDoc.addPage([PAGE.width, PAGE.height])
@@ -141,24 +148,20 @@ export async function generateClientPdf(transactions) {
     const dateWidth = font.widthOfTextAtSize(t.date, 10)
     page.drawText(t.date, { x: dateCol.xRight - 6 - dateWidth, y: toPdfY(baseline), size: 10, font, color: BLACK })
 
-    if (t.description) {
+    {
       const descCol = cols.find((c) => c.key === 'description')
-      const shapedDesc = shapeForDrawing(t.description)
+      const shapedDesc = shapeForDrawing((t.type === 'receipt' ? 'قبض ' : 'دفع ') + (t.description || '').replace(/[\r\n]/g, ' '))
       const fitted = truncateToWidth(shapedDesc, font, 10, descCol.width - 12)
       const width = font.widthOfTextAtSize(fitted, 10)
       page.drawText(fitted, { x: descCol.xRight - 6 - width, y: toPdfY(baseline), size: 10, font, color: BLACK })
     }
 
-    const amountText = formatAmount(t.amount)
-    const amountWidth = font.widthOfTextAtSize(amountText, 10)
-    if (t.type === 'receipt') {
-      const col = cols.find((c) => c.key === 'receipt')
-      page.drawText(amountText, { x: col.xRight - 6 - amountWidth, y: toPdfY(baseline), size: 10, font, color: GREEN })
-    } else {
-      const col = cols.find((c) => c.key === 'payment')
-      page.drawText(amountText, { x: col.xRight - 6 - amountWidth, y: toPdfY(baseline), size: 10, font, color: RED })
+    number('rate', t.rate || '-', baseline, BLACK)
+    const values = amounts(t,currency)
+    for (const key of ['USD','SYP']) {
+      const prefix = t.type === 'receipt' ? '+' : '-'
+      number(key, values[key] == null ? '-' : prefix + formatAmount(values[key]/100), baseline, t.type === 'receipt' ? GREEN : RED)
     }
-
     yTop += ROW_HEIGHT
     page.drawLine({
       start: { x: PAGE.margin, y: toPdfY(yTop) },
@@ -168,29 +171,17 @@ export async function generateClientPdf(transactions) {
     })
   }
 
-  ensureSpace(ROW_HEIGHT + 6)
-  page.drawLine({
-    start: { x: PAGE.margin, y: toPdfY(yTop) },
-    end: { x: PAGE.width - PAGE.margin, y: toPdfY(yTop) },
-    thickness: 1.2,
-    color: rgb(0.24, 0.24, 0.24),
-  })
-  yTop += ROW_HEIGHT
-  const totalsBaseline = yTop - ROW_HEIGHT / 2 + 4
-
-  const descCol = cols.find((c) => c.key === 'description')
-  drawRightText('الإجمالي', descCol.xRight - 6, totalsBaseline, 11, BLACK)
-
-  const receiptCol = cols.find((c) => c.key === 'receipt')
-  const receiptText = formatAmount(totalReceipts)
-  const receiptWidth = font.widthOfTextAtSize(receiptText, 11)
-  page.drawText(receiptText, { x: receiptCol.xRight - 6 - receiptWidth, y: toPdfY(totalsBaseline), size: 11, font, color: GREEN })
-
-  const paymentCol = cols.find((c) => c.key === 'payment')
-  const paymentText = formatAmount(totalPayments)
-  const paymentWidth = font.widthOfTextAtSize(paymentText, 11)
-  page.drawText(paymentText, { x: paymentCol.xRight - 6 - paymentWidth, y: toPdfY(totalsBaseline), size: 11, font, color: RED })
-
+  ensureSpace(ROW_HEIGHT * 2 + 6)
+  for (const type of ['receipt','payment']) {
+    const baseline = yTop + ROW_HEIGHT / 2 + 4
+    drawRightText(type === 'receipt' ? 'إجمالي القبض' : 'إجمالي الدفع', cols[1].xRight-6, baseline, 11, BLACK)
+    for (const key of ['USD','SYP']) {
+      const value = totals[key]
+      const partial = transactions.some(t => t.type === type && amounts(t,currency)[key] == null)
+      number(key, partial ? '-' : formatAmount(value[type]/100), baseline, type === 'receipt' ? GREEN : RED)
+    }
+    yTop += ROW_HEIGHT
+  }
   const bytes = await pdfDoc.save()
   return new Blob([bytes], { type: 'application/pdf' })
 }

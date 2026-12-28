@@ -5,10 +5,11 @@ import SegmentedTabs from '../components/SegmentedTabs.jsx'
 import ClientListItem from '../components/ClientListItem.jsx'
 import ThemeToggle from '../components/ThemeToggle.jsx'
 import InstallPrompt from '../components/InstallPrompt.jsx'
-import { getClientsIndex } from '../services/clientService.js'
+import { watchIndex, mutate } from '../services/clientService.js'
 import { computeTreasuryTotals } from '../utils/calculations.js'
 
 const TABS = [
+  {value:'trash', label:'السلة'},
   { value: 'current', label: 'الحاليون' },
   { value: 'former', label: 'السابقون' },
   { value: 'all', label: 'الكل' },
@@ -22,11 +23,10 @@ export default function HomePage() {
   const [sortBy, setSortBy] = useState('lastUpdate')
   const [error, setError] = useState('')
 
-  useEffect(() => {
-    getClientsIndex()
-      .then(setClientsMap)
-      .catch((err) => setError(err.message))
-  }, [])
+  useEffect(() => watchIndex(setClientsMap, e => setError(e.message)), [])
+  async function restore(id) {
+    try { await mutate(id, 'restore') } catch(e) { setError(e.message) }
+  }
 
   const clients = useMemo(() => {
     if (!clientsMap) return []
@@ -36,8 +36,8 @@ export default function HomePage() {
   const treasuryTotals = useMemo(() => computeTreasuryTotals(clientsMap ?? {}), [clientsMap])
 
   const visibleClients = useMemo(() => {
-    let list = clients
-    if (tab !== 'all') list = list.filter((c) => c.status === tab)
+    let list = clients.filter(c => tab === 'trash' ? c.deletedAt || c.trashCount : !c.deletedAt)
+    if (tab !== 'trash' && tab !== 'all') list = list.filter((c) => c.status === tab)
     const q = search.trim()
     if (q) list = list.filter((c) => c.name.includes(q) || (c.phone ?? '').includes(q))
     const sorted = [...list]
@@ -62,6 +62,8 @@ export default function HomePage() {
           </p>
         )}
 
+        {clients.some(c => !c.deletedAt && (c.incomplete || (!c.balances && c.balance))) &&
+          <p className="mb-2 text-sm">بعض الحركات القديمة بلا سعر صرف. تشمل المجاميع القيم المسجلة فقط.</p>}
         {clientsMap && <TreasurySummary totals={treasuryTotals} />}
 
         <div className="mt-5">
@@ -96,7 +98,10 @@ export default function HomePage() {
             </p>
           )}
           {visibleClients.map((client) => (
-            <ClientListItem key={client.id} client={client} onClick={() => navigate(`/clients/${client.id}`)} />
+            tab === 'trash' ? <button key={client.id} className="rounded-xl border border-ledger-border p-4 text-right"
+              onClick={() => client.deletedAt ? restore(client.id) : navigate('/clients/'+client.id+'?trash=1')}>
+              {client.name} · {client.deletedAt ? 'استعادة ملف العميل' : 'المعاملات المحذوفة (' + client.trashCount + ')'}
+            </button> : <ClientListItem key={client.id} client={client} onClick={() => navigate(`/clients/${client.id}`)} />
           ))}
         </div>
       </div>

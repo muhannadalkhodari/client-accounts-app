@@ -1,7 +1,4 @@
-// يحاول فتح واجهة المشاركة الأصلية للجهاز (Web Share API) مع إرفاق ملف PDF مباشرة.
-// إذا لم تكن مدعومة (غالباً على الحاسوب)، يُنزَّل الملف ويُفتح رابط واتساب
-// مع العميل ليقوم المستخدم بإرفاق الملف يدوياً.
-export async function shareClientPdf({ blob, fileName, phoneFullNumber }) {
+export async function shareClientPdf({ blob, fileName }) {
   const file = new File([blob], fileName, { type: 'application/pdf' })
 
   if (navigator.canShare && navigator.canShare({ files: [file] })) {
@@ -21,10 +18,6 @@ export async function shareClientPdf({ blob, fileName, phoneFullNumber }) {
   document.body.appendChild(a)
   a.click()
   document.body.removeChild(a)
-  URL.revokeObjectURL(url)
-
-  if (phoneFullNumber) {
-    window.open(`https://wa.me/${phoneFullNumber}`, '_blank')
-  }
+  setTimeout(() => URL.revokeObjectURL(url), 30000)
   return 'downloaded'
 }

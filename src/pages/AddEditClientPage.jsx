@@ -1,13 +1,9 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import PhoneInput from '../components/PhoneInput.jsx'
-import SegmentedTabs from '../components/SegmentedTabs.jsx'
 import { getClient, createClient, updateClient } from '../services/clientService.js'
 
-const CURRENCY_OPTIONS = [
-  { value: 'USD', label: 'دولار' },
-  { value: 'SYP', label: 'ليرة سورية' },
-]
+
 
 export default function AddEditClientPage() {
   const navigate = useNavigate()
@@ -21,7 +17,7 @@ export default function AddEditClientPage() {
   const [name, setName] = useState('')
   const [countryCode, setCountryCode] = useState('+963')
   const [phone, setPhone] = useState('')
-  const [currency, setCurrency] = useState('USD')
+
   const [commissionPercent, setCommissionPercent] = useState(0)
   const [notes, setNotes] = useState('')
 
@@ -29,10 +25,11 @@ export default function AddEditClientPage() {
     if (!isEdit) return
     getClient(id)
       .then((client) => {
+        if (client.status !== 'current') return navigate('/clients/' + id, { replace: true })
         setName(client.name)
         setCountryCode(client.countryCode ?? '+963')
         setPhone(client.phone ?? '')
-        setCurrency(client.currency ?? 'USD')
+
         setCommissionPercent(client.commissionPercent ?? 0)
         setNotes(client.notes ?? '')
       })
@@ -57,7 +54,7 @@ export default function AddEditClientPage() {
       name: name.trim(),
       countryCode,
       phone: phone.trim(),
-      currency,
+
       commissionPercent: Number(commissionPercent) || 0,
       notes: notes.trim(),
     }
@@ -120,10 +117,7 @@ export default function AddEditClientPage() {
           />
         </div>
 
-        <div>
-          <label className="mb-1.5 block text-sm text-ledger-muted">عملة الحساب</label>
-          <SegmentedTabs options={CURRENCY_OPTIONS} value={currency} onChange={setCurrency} />
-        </div>
+
 
         <div>
           <label className="mb-1.5 block text-sm text-ledger-muted">نسبة عمولة المكتب (%)</label>

@@ -1,0 +1,30 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function google() {
+      return request.auth != null &&
+        request.auth.token.firebase.sign_in_provider == 'google.com' &&
+        request.auth.token.email_verified == true;
+    }
+    function approved() {
+      return google() &&
+        get(/databases/$(database)/documents/allowedUsers/$(request.auth.token.email)).data.enabled == true;
+    }
+    match /allowedUsers/{email} {
+      allow get: if google() && request.auth.token.email == email;
+    }
+    match /clients/{id} {
+      allow get: if approved();
+      allow create: if approved() && request.resource.data.status == 'current'
+        && request.resource.data.transactions.size() == 0;
+      allow update: if approved() && (
+        (resource.data.status == 'current' && request.resource.data.currency == resource.data.currency)
+        || (resource.data.status == 'former' && request.resource.data.status == 'current'
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']))
+      );
+    }
+    match /settings/{key} {
+      allow get, create, update: if key in ['exchange','clientsIndex'] && approved();
+    }
+  }
+}

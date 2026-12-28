@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useEffect, useMemo, useState } from 'react'
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import TransactionRow from '../components/TransactionRow.jsx'
 import TransactionSheet from '../components/TransactionSheet.jsx'
 import ConfirmTypeNameModal from '../components/ConfirmTypeNameModal.jsx'
 import {
-  getClient,
+  watchClient, watchRate, mutate,
   deleteClient,
   closeClientFile,
   reopenClientFile,
@@ -15,9 +15,7 @@ import {
   deleteTransaction,
 } from '../services/transactionService.js'
 import {
-  computeTotals,
-  computeBalance,
-  computeOfficeProfit,
+  active, summary,
   getMinAllowedDate,
   getMaxAllowedDate,
 } from '../utils/calculations.js'
@@ -37,28 +35,18 @@ export default function ClientDetailPage() {
   const [sharing, setSharing] = useState(false)
   const [statusBusy, setStatusBusy] = useState(false)
 
-  const reload = useCallback(() => {
-    return getClient(id)
-      .then(setClient)
-      .catch((err) => setError(err.message))
-  }, [id])
-
-  useEffect(() => {
-    reload()
-  }, [reload])
-
-  const transactions = client?.transactions ?? []
-  const totals = useMemo(() => computeTotals(transactions), [transactions])
-  const balance = useMemo(() => computeBalance(transactions), [transactions])
-  const officeProfit = useMemo(
-    () => computeOfficeProfit(transactions, client?.commissionPercent ?? 0),
-    [transactions, client],
-  )
-  const sortedTransactions = useMemo(
-    () => [...transactions].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0)),
-    [transactions],
-  )
-
+  const [rate, setRate] = useState(null)
+  const [params, setParams] = useSearchParams()
+  const trash = params.has('trash')
+  const [file, setFile] = useState(null)
+  useEffect(() => watchClient(id, value => {
+    setClient(value)
+    setFile(null)
+    if (value.status !== 'current') setSheetMode(null)
+  }, e => setError(e.message)), [id])
+  useEffect(() => watchRate(setRate, e => setActionError(e.message)), [])
+  const transactions = useMemo(() => active(client || {}), [client])
+  const sortedTransactions = [...transactions].sort((a,b) => b.date.localeCompare(a.date))
   const maxDate = getMaxAllowedDate()
 
   function openAddSheet() {
@@ -79,13 +67,13 @@ export default function ClientDetailPage() {
     } else {
       await updateTransaction(id, sheetMode.id, data)
     }
-    await reload()
+
     setSheetMode(null)
   }
 
   async function handleDeleteTransaction() {
     await deleteTransaction(id, sheetMode.id)
-    await reload()
+
     setSheetMode(null)
   }
 
@@ -98,7 +86,7 @@ export default function ClientDetailPage() {
       } else {
         await reopenClientFile(id)
       }
-      await reload()
+  
     } catch (err) {
       setActionError(err.message)
     } finally {
@@ -110,9 +98,12 @@ export default function ClientDetailPage() {
     setActionError('')
     setSharing(true)
     try {
-      const blob = await generateClientPdf(transactions)
-      const fullPhone = `${client.countryCode ?? ''}${client.phone ?? ''}`.replace(/[^0-9]/g, '')
-      await shareClientPdf({ blob, fileName: `${client.name}.pdf`, phoneFullNumber: fullPhone })
+      if (!file) {
+        setFile(await generateClientPdf(transactions, client.currency))
+        return
+      }
+      const result = await shareClientPdf({ blob: file, fileName: client.name + '.pdf' })
+      if (result === 'downloaded') setActionError('تم تنزيل الكشف. افتح محادثة العميل وأرفقه من التنزيلات.')
     } catch (err) {
       setActionError(err.message)
     } finally {
@@ -136,11 +127,10 @@ export default function ClientDetailPage() {
     return <div className="min-h-screen bg-ledger-bg" />
   }
 
-  const editMinDate =
-    sheetMode && sheetMode !== 'add'
-      ? getMinAllowedDate(transactions.filter((t) => t.id !== sheetMode.id))
-      : getMinAllowedDate(transactions)
-
+  const editMinDate = getMinAllowedDate(transactions, sheetMode)
+  const open = client.status === 'current'
+  const totals = summary(client)
+  const phone = (client.countryCode + client.phone.replace(/^0+/, '')).replace(/\D/g,'')
   return (
     <div className="min-h-screen bg-ledger-bg px-4 py-8 pb-28">
       <div className="mb-5 flex items-center gap-3">
@@ -152,7 +142,7 @@ export default function ClientDetailPage() {
         <h1 className="flex-1 truncate text-lg font-semibold text-ledger-text">{client.name}</h1>
         <button
           type="button"
-          onClick={() => navigate(`/clients/${id}/edit`)}
+          hidden={!open} disabled={!open} onClick={() => navigate(`/clients/${id}/edit`)}
           aria-label="تعديل بيانات العميل"
           className="text-ledger-muted"
         >
@@ -165,28 +155,22 @@ export default function ClientDetailPage() {
 
       {client.status === 'former' && (
         <div className="mb-4 rounded-xl border border-ledger-border bg-ledger-surface px-4 py-2 text-center text-xs text-ledger-muted">
-          هذا الملف مغلق — لا يمكن إضافة معاملات جديدة قبل إعادة فتحه
+          هذا الملف مغلق للقراءة فقط
         </div>
       )}
 
-      <div className="rounded-2xl border border-ledger-border bg-ledger-surface px-5 py-4">
-        <p className="text-xs text-ledger-muted">رصيد الخزينة</p>
-        <p
-          className={`numerals mt-1 text-2xl font-semibold ${
-            balance > 0 ? 'text-ledger-receipt' : balance < 0 ? 'text-ledger-payment' : 'text-ledger-text'
-          }`}
-        >
-          {formatCurrency(balance, client.currency)}
-        </p>
+      <div className="grid gap-3">
+        {Object.entries(totals).map(([c,s]) => <section key={c} className="rounded-2xl border border-ledger-border bg-ledger-surface p-4">
+          <h2 className="text-sm">رصيد الخزينة · {c}</h2>
+          <strong className="numerals block text-xl" dir="ltr">{formatCurrency(s.balance/100,c)}</strong>
+          <div className="my-2 flex flex-wrap justify-between gap-2 text-sm">
+            <span className="text-ledger-receipt">قبض {formatCurrency(s.receipt/100,c)}</span>
+            <span className="text-ledger-payment">دفع {formatCurrency(s.payment/100,c)}</span>
+          </div>
+          <p className="border-t border-ledger-border pt-2 text-sm text-ledger-accent">ربح المكتب ({client.commissionPercent ?? 0}%) · {formatCurrency(s.profit/100,c)}</p>
+          {!!s.missing && <p className="text-xs">مجموع جزئي. عدد الحركات بلا مقابل مسجّل {s.missing}</p>}
+        </section>)}
       </div>
-
-      <div className="mt-3 rounded-2xl border border-ledger-border bg-ledger-surface-raised px-5 py-3">
-        <p className="text-xs text-ledger-muted">ربح المكتب ({client.commissionPercent ?? 0}%)</p>
-        <p className="numerals mt-1 text-base font-semibold text-ledger-accent">
-          {formatCurrency(officeProfit, client.currency)}
-        </p>
-      </div>
-
       {client.notes && (
         <div className="mt-3 rounded-2xl border border-ledger-border bg-ledger-surface px-5 py-3">
           <p className="text-xs text-ledger-muted">ملاحظات</p>
@@ -209,34 +193,33 @@ export default function ClientDetailPage() {
           disabled={sharing}
           className="flex-1 rounded-xl bg-ledger-accent py-2.5 text-xs font-medium text-ledger-bg disabled:opacity-60"
         >
-          {sharing ? 'جارٍ التجهيز…' : 'تصدير ومشاركة PDF'}
+          {sharing ? 'جارٍ التجهيز…' : file ? 'مشاركة أو تنزيل PDF' : 'تجهيز كشف PDF'}
         </button>
       </div>
 
       {actionError && <p className="mt-3 text-sm text-ledger-payment">{actionError}</p>}
 
-      <div className="mt-6 flex items-center justify-between">
-        <h2 className="text-sm font-semibold text-ledger-text">المعاملات</h2>
-        <div className="flex gap-3 text-xs">
-          <span className="text-ledger-receipt">
-            قبض <span className="numerals">{formatCurrency(totals.totalReceipts, client.currency)}</span>
-          </span>
-          <span className="text-ledger-payment">
-            دفع <span className="numerals">{formatCurrency(totals.totalPayments, client.currency)}</span>
-          </span>
-        </div>
+      {file && phone && <a className="block py-3 text-ledger-accent" target="_blank" rel="noreferrer" href={'https://wa.me/'+phone}>فتح محادثة العميل في واتساب</a>}
+      <div className="mt-6 flex justify-between text-sm">
+        <h2>{trash ? 'سلة المعاملات' : 'المعاملات'}</h2>
+        <button onClick={() => setParams(trash ? {} : {trash:'1'})}>{trash ? 'عرض السجل' : 'المحذوفات'}</button>
       </div>
-
-      <div className="mt-3 flex flex-col gap-2">
-        {sortedTransactions.length === 0 && (
-          <p className="py-8 text-center text-sm text-ledger-muted">لا توجد معاملات بعد</p>
-        )}
-        {sortedTransactions.map((t) => (
-          <TransactionRow key={t.id} transaction={t} onClick={() => openEditSheet(t)} />
-        ))}
+      <div className="mt-3 grid gap-2">
+        {trash ? <>
+          {!client.transactions.some(t => t.deletedAt) && <p>السلة فارغة</p>}
+          {client.transactions.filter(t => t.deletedAt).map(t => <div key={t.id}>
+            <TransactionRow transaction={t} legacyCurrency={client.currency} />
+            {open && <button className="p-2 text-ledger-accent" onClick={async () => {
+              try { await mutate(id, 'undo', {id:t.id}) } catch(e) { setActionError(e.message) }
+            }}>استعادة المعاملة</button>}
+          </div>)}
+        </> : <>
+          {!transactions.length && <p>لا توجد معاملات بعد</p>}
+          {sortedTransactions.map(t => <TransactionRow key={t.id} transaction={t} legacyCurrency={client.currency}
+            onClick={open ? () => openEditSheet(t) : undefined} />)}
+        </>}
       </div>
-
-      {client.status === 'current' && (
+      {open && !trash && rate !== null && (
         <button
           type="button"
           onClick={openAddSheet}
@@ -249,14 +232,14 @@ export default function ClientDetailPage() {
 
       <button
         type="button"
-        onClick={() => setShowDeleteModal(true)}
+        hidden={!open} disabled={!open} onClick={() => setShowDeleteModal(true)}
         className="mt-10 w-full rounded-xl border border-ledger-payment/30 py-2.5 text-xs text-ledger-payment"
       >
-        حذف العميل نهائياً
+        نقل العميل إلى السلة
       </button>
 
       {sheetMode && (
-        <TransactionSheet
+        <TransactionSheet defaultRate={rate} legacyCurrency={client.currency}
           initial={sheetMode === 'add' ? null : sheetMode}
           minDate={editMinDate}
           maxDate={maxDate}
@@ -270,7 +253,7 @@ export default function ClientDetailPage() {
         <ConfirmTypeNameModal
           expectedName={client.name}
           title="حذف العميل"
-          warning="سيُحذف هذا العميل وكل معاملاته نهائياً ولا يمكن التراجع عن ذلك."
+          warning="سيُستبعد رصيد العميل من الخزينة حتى استعادة الملف من السلة."
           onConfirm={handleDeleteClient}
           onClose={() => setShowDeleteModal(false)}
         />

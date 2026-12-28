@@ -1,134 +1,54 @@
-import {
-  doc,
-  getDoc,
-  collection,
-  writeBatch,
-  deleteField,
-} from 'firebase/firestore'
+import { doc, getDoc, onSnapshot, runTransaction, FieldPath } from 'firebase/firestore'
 import { db } from '../lib/firebase.js'
-import { CLIENTS_COLLECTION, CLIENTS_INDEX_PATH } from '../lib/collections.js'
-import { computeBalance } from '../utils/calculations.js'
+import { indexEntry, change } from './ledger.js'
 
-const indexRef = doc(db, ...CLIENTS_INDEX_PATH)
+const index = doc(db, 'settings', 'clientsIndex')
+const rates = doc(db, 'settings', 'exchange')
+const ref = id => doc(db, 'clients', id)
 
-function clientRef(clientId) {
-  return doc(db, CLIENTS_COLLECTION, clientId)
+export const watchIndex = (next, error) =>
+  onSnapshot(index, snap => next(snap.data()?.clients ?? {}), error)
+export const watchRate = (next, error) =>
+  onSnapshot(rates, snap => next(snap.data()?.rate ?? ''), error)
+
+function read(snap) {
+  if (!snap.exists() || snap.data().deletedAt) throw Error('هذا الملف غير متاح')
+  return { ...snap.data(), id: snap.id }
 }
 
-// قراءة ملف الفهرس الموجز الذي تعتمد عليه الصفحة الرئيسية وقائمة العملاء
-export async function getClientsIndex() {
-  const snap = await getDoc(indexRef)
-  return snap.exists() ? snap.data().clients ?? {} : {}
+export const getClient = async id => read(await getDoc(ref(id)))
+export const watchClient = (id, next, error) => onSnapshot(ref(id), snap => {
+  try { next(read(snap)) } catch (e) { error(e) }
+}, error)
+
+export function save(tx, id, client) {
+  tx.set(ref(id), client)
+  tx.set(index, { clients: { [id]: indexEntry(client) } },
+    { mergeFields: [new FieldPath('clients', id)] })
 }
 
-// قراءة ملف عميل واحد كاملاً (بياناته + كل معاملاته)
-export async function getClient(clientId) {
-  const snap = await getDoc(clientRef(clientId))
-  if (!snap.exists()) throw new Error('العميل غير موجود')
-  return { id: snap.id, ...snap.data() }
-}
-
-export async function createClient({
-  name,
-  countryCode,
-  phone,
-  currency,
-  notes = '',
-  commissionPercent = 0,
-}) {
-  const newRef = doc(collection(db, CLIENTS_COLLECTION))
+export function createClient(data) {
+  const id = crypto.randomUUID()
   const now = Date.now()
-  const clientData = {
-    name,
-    countryCode,
-    phone,
-    currency,
-    notes,
-    commissionPercent,
-    status: 'current',
-    transactions: [],
-    createdAt: now,
-    lastUpdate: now,
-  }
-
-  const batch = writeBatch(db)
-  batch.set(newRef, clientData)
-  batch.set(
-    indexRef,
-    {
-      clients: {
-        [newRef.id]: {
-          name,
-          phone,
-          currency,
-          status: 'current',
-          balance: 0,
-          lastUpdate: now,
-        },
-      },
-    },
-    { merge: true },
-  )
-  await batch.commit()
-  return { id: newRef.id, ...clientData }
+  return runTransaction(db, async tx => {
+    const client = change({ currency: 'USD', createdAt: now, lastUpdate: now,
+      status: 'current', transactions: [] }, 'profile', data)
+    save(tx, id, client)
+    return { id }
+  })
 }
 
-// تعديل بيانات العميل الأساسية (لا يُحدّث "آخر تحديث" حسب المواصفات؛
-// هذا التوقيت يتغيّر فقط عند إضافة معاملة جديدة)
-export async function updateClient(clientId, fields) {
-  const batch = writeBatch(db)
-  batch.set(clientRef(clientId), fields, { merge: true })
-
-  const indexPatch = {}
-  if ('name' in fields) indexPatch.name = fields.name
-  if ('phone' in fields) indexPatch.phone = fields.phone
-  if ('currency' in fields) indexPatch.currency = fields.currency
-  if (Object.keys(indexPatch).length > 0) {
-    const patch = {}
-    for (const [k, v] of Object.entries(indexPatch)) {
-      patch[`clients.${clientId}.${k}`] = v
-    }
-    batch.set(indexRef, patch, { merge: true })
-  }
-  await batch.commit()
+export function mutate(id, action, data) {
+  return runTransaction(db, async tx => {
+    const snap = await tx.get(ref(id))
+    if (!snap.exists()) throw Error('الملف غير موجود')
+    save(tx, id, change(snap.data(), action, data))
+    if (action === 'add' || action === 'edit')
+      tx.set(rates, { rate: String(data.rate) })
+  })
 }
 
-// حذف نهائي للعميل — التأكيد بكتابة الاسم مسؤولية واجهة المستخدم قبل استدعاء هذه الدالة
-export async function deleteClient(clientId) {
-  const batch = writeBatch(db)
-  batch.delete(clientRef(clientId))
-  // deleteField() يحذف مفتاح هذا العميل فقط من map الفهرس، ويُبقي باقي العملاء كما هم
-  batch.set(
-    indexRef,
-    { clients: { [clientId]: deleteField() } },
-    { merge: true },
-  )
-  await batch.commit()
-}
-
-export async function closeClientFile(clientId) {
-  const client = await getClient(clientId)
-  const balance = computeBalance(client.transactions)
-  if (balance !== 0) {
-    throw new Error('لا يمكن إغلاق الملف إلا إذا كان رصيد الخزينة صفراً بالضبط')
-  }
-  const batch = writeBatch(db)
-  batch.set(clientRef(clientId), { status: 'former' }, { merge: true })
-  batch.set(
-    indexRef,
-    { clients: { [clientId]: { status: 'former' } } },
-    { merge: true },
-  )
-  await batch.commit()
-}
-
-export async function reopenClientFile(clientId) {
-  const batch = writeBatch(db)
-  batch.set(clientRef(clientId), { status: 'current' }, { merge: true })
-  batch.set(
-    indexRef,
-    { clients: { [clientId]: { status: 'current' } } },
-    { merge: true },
-  )
-  await batch.commit()
-}
+export const updateClient = (id, data) => mutate(id, 'profile', data)
+export const closeClientFile = id => mutate(id, 'close')
+export const reopenClientFile = id => mutate(id, 'reopen')
+export const deleteClient = id => mutate(id, 'trash')

@@ -5,75 +5,38 @@ import HomePage from './pages/HomePage.jsx'
 import AddEditClientPage from './pages/AddEditClientPage.jsx'
 import ClientDetailPage from './pages/ClientDetailPage.jsx'
 import UpdateToast from './components/UpdateToast.jsx'
-import { ensureAnonymousAuth } from './services/authService.js'
-import { hasValidSession } from './utils/session.js'
-
-// يحمي أي مسار داخلي: بدون جلسة صالحة (تسجيل دخول ناجح خلال آخر أسبوع)،
-// تُعاد التوجيه فوراً إلى شاشة تسجيل الدخول.
-function RequireSession({ children }) {
-  return hasValidSession() ? children : <Navigate to="/" replace />
-}
+import { observe, logout } from './services/authService.js'
 
 export default function App() {
-  const [authReady, setAuthReady] = useState(false)
-  const [authError, setAuthError] = useState(null)
-
+  const [session,setSession] = useState(null)
+  const [offline,setOffline] = useState(!navigator.onLine)
+  const [error,setError] = useState('')
+  useEffect(() => observe(setSession), [])
   useEffect(() => {
-    ensureAnonymousAuth()
-      .then(() => setAuthReady(true))
-      .catch((err) => setAuthError(err.message))
+    function refresh() { setOffline(!navigator.onLine) }
+    window.addEventListener('online',refresh)
+    window.addEventListener('offline',refresh)
+    return () => {
+      window.removeEventListener('online',refresh)
+      window.removeEventListener('offline',refresh)
+    }
   }, [])
-
-  if (authError) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-ledger-bg px-6 text-center text-ledger-text">
-        تعذّر الاتصال بقاعدة البيانات: {authError}
-      </div>
-    )
-  }
-
-  if (!authReady) {
-    return <div className="min-h-screen bg-ledger-bg" />
-  }
-
-  return (
-    <>
-      <Routes>
-        <Route path="/" element={<LoginPage />} />
-        <Route
-          path="/home"
-          element={
-            <RequireSession>
-              <HomePage />
-            </RequireSession>
-          }
-        />
-        <Route
-          path="/clients/new"
-          element={
-            <RequireSession>
-              <AddEditClientPage />
-            </RequireSession>
-          }
-        />
-        <Route
-          path="/clients/:id/edit"
-          element={
-            <RequireSession>
-              <AddEditClientPage />
-            </RequireSession>
-          }
-        />
-        <Route
-          path="/clients/:id"
-          element={
-            <RequireSession>
-              <ClientDetailPage />
-            </RequireSession>
-          }
-        />
-      </Routes>
-      <UpdateToast /> 
-    </>
-  )
+  if (!session) return <p>جارٍ التحقق…</p>
+  if (!session.user) return <LoginPage message={session.error} />
+  return <div key={session.user.uid}>
+    <div className="flex items-center justify-between gap-2 border-b border-ledger-border p-3 text-xs">
+      <bdi>{session.user.email}</bdi>
+      <button onClick={() => logout().catch(() => setError('تعذّر تسجيل الخروج'))}>تسجيل الخروج</button>
+    </div>
+    {error && <p role="alert">{error}</p>}
+    {offline && <p role="status">الاتصال مقطوع. البيانات المعروضة قديمة. يلزم الاتصال للحفظ.</p>}
+    <Routes>
+      <Route path="/home" element={<HomePage />} />
+      <Route path="/clients/new" element={<AddEditClientPage key="new" />} />
+      <Route path="/clients/:id/edit" element={<AddEditClientPage key="edit" />} />
+      <Route path="/clients/:id" element={<ClientDetailPage />} />
+      <Route path="*" element={<Navigate to="/home" replace />} />
+    </Routes>
+    <UpdateToast />
+  </div>
 }

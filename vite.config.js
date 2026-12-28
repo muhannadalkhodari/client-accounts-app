@@ -38,7 +38,7 @@ export default defineConfig({
           {
             name: 'إضافة عميل جديد',
             short_name: 'عميل جديد',
-            url: '/client-accounts-app/clients/new',
+            url: '/client-accounts-app/#/clients/new',
             icons: [{ src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png' }],
           },
         ],

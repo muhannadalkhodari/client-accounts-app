@@ -3,12 +3,13 @@ import { useState } from 'react'
 export default function ConfirmTypeNameModal({ expectedName, title, warning, onConfirm, onClose }) {
   const [value, setValue] = useState('')
   const [busy, setBusy] = useState(false)
+  const [error,setError] = useState('')
   const matches = value.trim() === expectedName
 
   async function handleConfirm() {
     if (!matches) return
     setBusy(true)
-    await onConfirm()
+    try { await onConfirm() } catch (e) { setError(e.message); setBusy(false) }
   }
 
   return (
@@ -22,6 +23,7 @@ export default function ConfirmTypeNameModal({ expectedName, title, warning, onC
         <p className="mt-3 text-sm text-ledger-text">
           للتأكيد، اكتب اسم العميل: <span className="font-semibold">{expectedName}</span>
         </p>
+        {error && <p role="alert">{error}</p>}
         <input
           type="text"
           value={value}
@@ -42,7 +44,7 @@ export default function ConfirmTypeNameModal({ expectedName, title, warning, onC
             onClick={handleConfirm}
             className="flex-1 rounded-xl bg-ledger-payment py-2.5 text-sm font-medium text-white disabled:opacity-40"
           >
-            حذف نهائياً
+            نقل إلى السلة
           </button>
         </div>
       </div>

@@ -1,47 +1,74 @@
-// دوال حسابية بحتة (بدون أي اتصال بقاعدة بيانات) تُستخدم من طبقة الخدمات ومن الواجهات.
-// فصلها هنا يجعل اختبارها وإعادة استخدامها أسهل.
+export const currencies = ['USD', 'SYP']
 
-export function computeTotals(transactions = []) {
-  let totalReceipts = 0
-  let totalPayments = 0
-  for (const t of transactions) {
-    if (t.type === 'receipt') totalReceipts += t.amount
-    else if (t.type === 'payment') totalPayments += t.amount
+// Store hundredths, and use integer arithmetic throughout conversion and summation.
+function safe(n) {
+  if (!Number.isSafeInteger(Number(n)) || Math.abs(Number(n)) > 4000000000000000)
+    throw Error('المبلغ يتجاوز حدود الحساب')
+  return Number(n)
+}
+
+function decimal(input, places) {
+  const [whole, fraction = ''] = String(input).trim().split('.')
+  if (!/^\d*\.?\d+$/.test(String(input).trim()) || fraction.length > places)
+    throw Error('تحقق من الرقم وعدد المنازل العشرية (' + places + ')')
+  return BigInt(whole + fraction.padEnd(places, '0'))
+}
+
+function divide(n, d) {
+  return safe((n + d / 2n) / d)
+}
+
+export function convert(amount, currency, rate) {
+  const units = decimal(amount, 2)
+  const price = decimal(rate, 6)
+  if (!units || !price || !currencies.includes(currency)) throw Error('أدخل المبلغ وسعر الصرف بقيم موجبة')
+  const other = currency === 'USD' ? divide(units * price, 1000000n) : divide(units * 1000000n, price)
+  if (!other) throw Error('المقابل أقل من أصغر وحدة نقدية')
+  return { [currency]: safe(units), [currency === 'USD' ? 'SYP' : 'USD']: other }
+}
+
+export function active(client) {
+  return (client.transactions || []).filter(t => !t.deletedAt)
+}
+
+export function amounts(t, currency) {
+  return t.minor || { [currency]: safe(Math.round(t.amount * 100)) }
+}
+
+export function summary(client) {
+  const result = {}
+  for (const currency of currencies) {
+    let receipt = 0, payment = 0, missing = 0
+    for (const t of active(client)) {
+      const value = amounts(t, client.currency)[currency]
+      if (value == null) missing++
+      else if (t.type === 'receipt') receipt = safe(receipt + value)
+      else if (t.type === 'payment') payment = safe(payment + value)
+    }
+    const profit = divide(BigInt(payment) * decimal(client.commissionPercent || 0, 4), 1000000n)
+    result[currency] = { receipt, payment, profit, balance: receipt - payment, missing }
   }
-  return { totalReceipts, totalPayments }
+  return result
 }
 
-// الرصيد (الخزينة) = مجموع المقبوضات - مجموع المدفوعات
-export function computeBalance(transactions = []) {
-  const { totalReceipts, totalPayments } = computeTotals(transactions)
-  return totalReceipts - totalPayments
+export function balances(client) {
+  return client.balances ?? { [client.currency]: Math.round(client.balance * 100) }
 }
 
-// ربح المكتب = نسبة العمولة × مجموع المدفوعات فقط (حسب المواصفات المتفق عليها)
-export function computeOfficeProfit(transactions = [], commissionPercent = 0) {
-  const { totalPayments } = computeTotals(transactions)
-  return (commissionPercent / 100) * totalPayments
+export function computeTreasuryTotals(index) {
+  const totals = { USD: 0, SYP: 0 }
+  for (const client of Object.values(index)) {
+    if (client.deletedAt) continue
+    for (const c of currencies) totals[c] = safe(totals[c] + (balances(client)[c] ?? 0))
+  }
+  return { USD: totals.USD / 100, SYP: totals.SYP / 100 }
 }
 
-// أقدم تاريخ معاملة موجود حالياً في الحساب (أو null إذا لم توجد معاملات بعد)
-export function getEarliestTransactionDate(transactions = []) {
-  if (transactions.length === 0) return null
-  return transactions.reduce(
-    (min, t) => (t.date < min ? t.date : min),
-    transactions[0].date,
-  )
+export function getMinAllowedDate(rows, editing) {
+  const first = rows.map(t => t.date).filter(Boolean).sort()[0]
+  return editing && editing.date === first ? undefined : first
 }
 
-// الحد الأدنى المسموح لتاريخ معاملة جديدة:
-// - إذا لم توجد أي معاملة بعد: لا يوجد حد أدنى (null) ويُسمح بأي تاريخ ماضٍ.
-// - إذا وُجدت معاملات: لا يمكن أن يكون التاريخ أقدم من أقدم معاملة حالية.
-// ملاحظة: عند حذف أو تعديل أقدم معاملة، يُعاد حساب هذا الحد تلقائياً لأنه
-// يُشتق دائماً من قائمة المعاملات الحالية وليس من قيمة مخزّنة بشكل منفصل.
-export function getMinAllowedDate(transactions = []) {
-  return getEarliestTransactionDate(transactions)
-}
-
-// الحد الأقصى: اليوم دائماً (بصيغة YYYY-MM-DD حسب توقيت الجهاز المحلي)
 export function getMaxAllowedDate() {
   const now = new Date()
   const yyyy = now.getFullYear()
@@ -50,20 +77,10 @@ export function getMaxAllowedDate() {
   return `${yyyy}-${mm}-${dd}`
 }
 
-export function isTransactionDateValid(date, transactions = []) {
-  const max = getMaxAllowedDate()
-  if (date > max) return false
-  const min = getMinAllowedDate(transactions)
-  if (min && date < min) return false
-  return true
-}
 
-// مجموع أرصدة الخزينة لكل عملة عبر كل العملاء، اعتماداً على ملف الفهرس فقط
-export function computeTreasuryTotals(clientsIndexMap = {}) {
-  const totals = {}
-  for (const client of Object.values(clientsIndexMap)) {
-    if (!client) continue
-    totals[client.currency] = (totals[client.currency] ?? 0) + (client.balance ?? 0)
-  }
-  return totals
+export function validDate(date, rows, editing) {
+  const min = getMinAllowedDate(rows, editing)
+  return /^\d{4}-\d{2}-\d{2}$/.test(date) && Number.isFinite(Date.parse(date)) &&
+    new Date(date).toISOString().slice(0, 10) === date &&
+    date <= getMaxAllowedDate() && (!min || date >= min)
 }

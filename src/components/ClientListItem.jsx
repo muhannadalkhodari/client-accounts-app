@@ -1,13 +1,7 @@
+import { balances } from '../utils/calculations.js'
 import { formatCurrency, formatRelativeTime } from '../utils/format.js'
 
 export default function ClientListItem({ client, onClick }) {
-  const balanceColor =
-    client.balance > 0
-      ? 'text-ledger-receipt'
-      : client.balance < 0
-        ? 'text-ledger-payment'
-        : 'text-ledger-muted'
-
   return (
     <button
       type="button"
@@ -25,9 +19,10 @@ export default function ClientListItem({ client, onClick }) {
         </div>
         <p className="mt-0.5 text-xs text-ledger-muted">{formatRelativeTime(client.lastUpdate)}</p>
       </div>
-      <p className={`numerals shrink-0 text-sm font-semibold ${balanceColor}`}>
-        {formatCurrency(client.balance, client.currency)}
-      </p>
+      <div className="numerals text-sm font-semibold">
+        {Object.entries(balances(client)).map(([c,n]) => <p key={c} dir="ltr"
+          className={n < 0 ? 'text-ledger-payment' : 'text-ledger-receipt'}>{formatCurrency(n/100,c)}</p>)}
+      </div>
     </button>
   )
 }
