@@ -211,10 +211,10 @@ export default function ClientDetailPage() {
           <TrashButton active={false} onClick={() => setParams({trash:'1'})} />
         )}
       </div>
-      <div className="mt-3 grid gap-2">
+      <div className="mt-3 grid grid-cols-1 gap-2">
         {trash ? <>
           {!client.transactions.some(t => t.deletedAt) && <p>سلة المحذوفات فارغة</p>}
-          {client.transactions.filter(t => t.deletedAt).map(t => <div key={t.id}>
+          {client.transactions.filter(t => t.deletedAt).map(t => <div key={t.id} className="min-w-0">
             <TransactionRow transaction={t} legacyCurrency={client.currency} />
             {open && <button className="p-2 text-ledger-accent" onClick={async () => {
               try { await mutate(id, 'undo', {id:t.id}) } catch(e) { setActionError(e.message) }

@@ -7,17 +7,17 @@ export default function TransactionRow({ transaction, legacyCurrency, onClick })
     <button
       type="button"
       disabled={!onClick} onClick={onClick}
-      className="flex w-full items-center justify-between rounded-xl border border-ledger-border bg-ledger-surface px-4 py-3 text-right"
+      className="flex w-full min-w-0 max-w-full items-center gap-3 rounded-xl border border-ledger-border bg-ledger-surface px-4 py-3 text-right"
     >
-      <div className="min-w-0">
+      <div className="min-w-0 flex-1 wrap-anywhere">
         <p className="numerals text-xs text-ledger-muted"><bdi>{transaction.date}</bdi> · {isReceipt ? 'قبض' : 'دفع'}</p>
         {transaction.rate && <span className="text-xs text-ledger-muted">سعر الصرف · {transaction.rate}</span>}
         {transaction.description && (
-          <p className="mt-0.5 truncate text-sm text-ledger-text">{transaction.description}</p>
+          <p className="mt-0.5 whitespace-pre-wrap text-sm text-ledger-text">{transaction.description}</p>
         )}
       </div>
       <p
-        className={`numerals shrink-0 text-sm font-semibold ${
+        className={`numerals max-w-[50%] shrink-0 wrap-anywhere text-left text-sm font-semibold ${
           isReceipt ? 'text-ledger-receipt' : 'text-ledger-payment'
         }`}
       >
