@@ -1,0 +1,2 @@
+Release: transaction card responsive layout
+Build: e2c1ae83ed8ac01f011aeab32201f7f1928b3af1
